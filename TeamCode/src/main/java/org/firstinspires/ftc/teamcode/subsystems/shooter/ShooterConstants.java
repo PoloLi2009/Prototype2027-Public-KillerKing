@@ -61,16 +61,16 @@ public final class ShooterConstants {
     public static final double VOLLEY_GAP_SECONDS = 0.8;
     public static final int SHOTS_SHOWN = 6;
 
-    // Distance to the target Hive (cm) and flywheel RPM, measured 2026-11-27 with KP 0.0014 / KI 0.0007 /
-    // KF 0.000174, where the flywheel held its target. The +50 added later the same day only made up for
-    // the steady 80-100 RPM shortfall of KI 0 with KF 0.000145, so the table is back to the measured
-    // values. Check with test shots (the PIDF above holds the target at about 12.8 V).
-    // (Before, under KP 0.001 / KD 0.0001 / KF 0.0002: 109.4 / 3177, 125.2 / 3277, 143.0 / 3427.)
+    // Distance to the target Hive (cm) and flywheel target RPM, 125 RPM below the 2026-11-28 measurements with the plain PIDF
+    // above (KP 0.0014 / KI 0 / KD 0 / KF 0.00018). Must be sorted by distance; outside 95-130 cm the
+    // end points are used. 123.8 cm needs 60 RPM more than 125 cm, as measured; re-check those two.
+    // (2026-11-27, KP 0.0014 / KI 0.0007 / KF 0.000174: 104 / 3275, 118.4 / 3350, 138.4 / 3400,
+    // 170 / 3600. Before, under KP 0.001 / KD 0.0001 / KF 0.0002: 109.4 / 3177, 125.2 / 3277, 143.0 / 3427.)
     static final double[][] DISTANCE_RPM_POINTS = {
-            {104.0, 3275},
-            {118.4, 3350},
-            {138.4, 3400},
-            {170.0, 3600}
+            {95.0, 3175},
+            {123.8, 3335},
+            {125.0, 3275},
+            {130.0, 3325}
     };
 
     public enum Gain {

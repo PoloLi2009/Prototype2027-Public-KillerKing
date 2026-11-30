@@ -14,6 +14,7 @@ import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
@@ -60,6 +61,7 @@ import java.util.function.Supplier;
  * the robot stood. The Side flower's is raised as the 08 volley fires, about 10 in from where the robot
  * stood.
  */
+@Disabled
 @Autonomous(name = Red3Tips2Auto.NAME, group = "Auto")
 public class Red3Tips2Auto extends CommandOpMode {
     /** OpMode name, RobotLog tag and {@link AutoEndPose} source. */

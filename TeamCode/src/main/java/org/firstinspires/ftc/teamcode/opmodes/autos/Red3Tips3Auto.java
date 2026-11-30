@@ -9,6 +9,7 @@ import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
@@ -26,6 +27,7 @@ import org.firstinspires.ftc.teamcode.subsystems.pinpoint.AutoEndPose;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 
+@Disabled
 @Autonomous(name = Red3Tips3Auto.NAME, group = "Auto")
 public final class Red3Tips3Auto extends CommandOpMode {
     public static final String NAME = "Red3Tips3.0";

@@ -17,6 +17,7 @@ import com.pedropathing.paths.Path;
 import com.pedropathing.paths.curves.Curve;
 import com.pedropathing.paths.curves.bezier.BezierCurve;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
@@ -54,6 +55,7 @@ import java.util.function.Supplier;
  * (60, 60) from there); 02 + 04 at the far spot fill the CELL that came up (60, 84) for tip 2; 06 +
  * 08 at the near spot go back to (60, 60) for tip 3. Each step's start time goes to RobotLog.
  */
+@Disabled
 @Autonomous(name = "Red3Tips1.0", group = "Auto")
 public class Red3TipsAuto extends CommandOpMode {
     // Flywheel target for each volley (robot center to target). All start at the TeleOp default;

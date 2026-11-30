@@ -43,6 +43,14 @@ public final class HiveLights extends SubsystemBase {
         setBoth(inRange ? HiveLightsConstants.GREEN_POSITION : HiveLightsConstants.RED_POSITION);
     }
 
+    /** Two short orange pulses followed by a longer gap, starting on the lock press. */
+    public void showShotLock(double secondsSinceLock) {
+        double phase = secondsSinceLock % HiveLightsConstants.SHOT_LOCK_PERIOD_SECONDS;
+        double pulse = HiveLightsConstants.SHOT_LOCK_PULSE_SECONDS;
+        boolean on = phase < pulse || (phase >= 2 * pulse && phase < 3 * pulse);
+        setBoth(on ? HiveLightsConstants.ORANGE_POSITION : HiveLightsConstants.OFF_POSITION);
+    }
+
     public void turnOff() {
         setBoth(HiveLightsConstants.OFF_POSITION);
     }

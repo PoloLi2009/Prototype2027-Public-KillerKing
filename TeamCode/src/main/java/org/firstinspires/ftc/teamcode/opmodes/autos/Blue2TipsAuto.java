@@ -65,9 +65,9 @@ public class Blue2TipsAuto extends CommandOpMode {
     // Flywheel target for each volley (robot center to target); tune each from test shots at its spot.
     // The three far shots overshot at the TeleOp default 3375, so they take the TeleOp distance table
     // (ShooterConstants.DISTANCE_RPM_POINTS, which holds 3177 below its first point, 109.4 cm) at their
-    // distance, rounded to the 25 RPM step. The preload is not a far shot and stays at the default.
-    // 00 shot high at 3375, 3350 and 3325: 150 RPM under the TeleOp default, 3225.
-    static final double PRELOAD_SHOT_RPM = ShooterConstants.INITIAL_RPM - 150; // 00: 49.5 in (126 cm) to (84, 84)
+    // distance, rounded to the 25 RPM step.
+    // 00 preload shot low at 3225 RPM. Raise its target by 50 RPM to 3275.
+    static final double PRELOAD_SHOT_RPM = ShooterConstants.INITIAL_RPM - 100; // 00: 49.5 in (126 cm) to (84, 84)
     static final double GARDEN_SHOT_RPM = 3175;                           // 02: 40.7 in (103 cm) to (84, 60)
     // 04 moved 10 cm toward the alliance wall: 45.9 in (116.5 cm), the table gives 3222.
     static final double FAR_FLOWER_SHOT_RPM = 3225;                       // 04: 45.9 in (116.5 cm) to (84, 60)
@@ -110,12 +110,9 @@ public class Blue2TipsAuto extends CommandOpMode {
     // anywhere in the slow approach.
     static final long FLOWER_MAX_MS = 1500;
     static final double FLOWER_CONTACT_INCHES = 5;
-    // The flower scoop stays lowered after a FLOWER pickup and is raised once the robot is
-    // FLOWER_SCOOP_CLEAR_INCHES from where it left the FLOWER, or on reaching the next shot spot if
-    // that comes first: raised right at the FLOWER, the scoop caught on it. The intake and feed keep
-    // running (gate closed) until the scoop is up. Far flower: the scoop stays down through 04 and
-    // is raised while the 04 volley fires, when the gate opens (raised on the way out it jammed).
-    static final double FLOWER_SCOOP_CLEAR_INCHES = 6;
+    static final double NEAR_FLOWER_SCOOP_LEAD_SECONDS = 0.5;
+    // Keep collecting for the first 6 inches of 06 after raising the scoop at departure.
+    static final double NEAR_FLOWER_EXIT_INTAKE_INCHES = 6;
     // After the Garden pickup the intake and feed keep running (gate closed) for this long while 02
     // drives off, so balls still in the intake mouth are pulled in and all 4 stay.
     static final long GARDEN_EXTRA_INTAKE_MS = 1000;
@@ -237,15 +234,15 @@ public class Blue2TipsAuto extends CommandOpMode {
                 shoot("02 Garden load / far"),
 
                 setRpm(FAR_FLOWER_SHOT_RPM),
-                collectFromFlower(followIntoFlower("03 Far flower", slowFlowerApproach(route.path303Farflower()))),
+                collectFromFlower("03 Far flower", slowFlowerApproach(route.path303Farflower()), false),
                 // The scoop stays down through 04 and is raised as the 04 volley fires.
                 withIntake(followToShot("04 Flower load / far", route.path404Flowerloadfar())),
                 shoot("04 Flower load / far", this::raiseScoopWhileFiring),
 
                 // The near (Side) FLOWER, carried back to a far spot: still (84, 60), like 02 and 04.
                 setRpm(NEAR_FLOWER_SHOT_RPM),
-                collectFromFlower(followIntoFlower("05 Near flower", slowFlowerApproach(route.path505NearFlower()))),
-                raiseScoopOnceClear(followToShot("06 Near flower load / far", route.path606Flowerloadnear())),
+                collectFromFlower("05 Near flower", slowFlowerApproach(route.path505NearFlower()), true),
+                leaveNearFlower(followToShot("06 Near flower load / far", route.path606Flowerloadnear())),
                 shoot("06 Near flower load / far"),
 
                 new InstantCommand(this::stopScoring),
@@ -345,14 +342,12 @@ public class Blue2TipsAuto extends CommandOpMode {
                 intake, gate));
     }
 
-    /**
-     * {@link #collect} at a FLOWER with the flower scoop lowered. The scoop stays down when the pickup
-     * ends; the next step keeps the intake on and raises the scoop once the robot is clear of the FLOWER
-     * ({@link #raiseScoopOnceClear}), and stopping the routine raises it too ({@link #cancelCommands},
-     * finally).
-     */
-    private Command collectFromFlower(Command drive) {
-        return new SequentialCommandGroup(new InstantCommand(flowerScoop::lower, flowerScoop), collect(drive));
+    /** Far FLOWER travels scoop-down. Near FLOWER lowers the scoop on the final approach. */
+    private Command collectFromFlower(String name, Path path, boolean lowerOnApproach) {
+        Command drive = followPath(name, () -> path, FLOWER_MAX_MS, FLOWER_CONTACT_INCHES,
+                FLOWER_STALL_INCHES, 0, lowerOnApproach);
+        Runnable setTravelScoop = lowerOnApproach ? flowerScoop::raise : flowerScoop::lower;
+        return new SequentialCommandGroup(new InstantCommand(setTravelScoop, flowerScoop), collect(drive));
     }
 
     /** Raises the flower scoop as a volley fires (passed to {@link #shoot(String, Runnable)}). */
@@ -369,18 +364,24 @@ public class Blue2TipsAuto extends CommandOpMode {
         return withIntakeFor(Long.MAX_VALUE, drive);
     }
 
-    /**
-     * Runs {@code drive} (the path away from a FLOWER) and raises the flower scoop once the robot is
-     * FLOWER_SCOOP_CLEAR_INCHES from where the step started, or when {@code drive} ends if that is first.
-     * The intake and feed run (gate closed) until then and stop with the raise, unless the volley's
-     * pre-feed has started and is using them.
-     */
-    private Command raiseScoopOnceClear(Command drive) {
+    private boolean shouldLowerNearFlowerScoop(Pose pose, Pose end, double toEnd) {
+        // A blocked approach may stop anywhere inside the pickup stall window.
+        if (toEnd <= FLOWER_STALL_INCHES) return true;
+        Vector2D towardFlower = end.toVector2D().minus(pose.toVector2D()).div(toEnd);
+        double closingSpeed = follower.velocity().toVector2D().dot(towardFlower);
+        return Double.isFinite(closingSpeed)
+                && toEnd - FLOWER_CONTACT_INCHES <= closingSpeed * NEAR_FLOWER_SCOOP_LEAD_SECONDS;
+    }
+
+    /** Raises the scoop as 06 starts and keeps collecting until the robot clears the near FLOWER. */
+    private Command leaveNearFlower(Command drive) {
         return new ParallelDeadlineGroup(latch(drive), new CommandBase() {
             private Pose from;
 
             @Override
             public void initialize() {
+                flowerScoop.raise();
+                RobotLog.ii("Blue2Tips1.0", "06: flower scoop raised at %.1f s", clock.seconds());
                 from = follower.pose();
                 gate.setOpen(false);
                 intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.FEED_MOTOR_POWER);
@@ -390,16 +391,12 @@ public class Blue2TipsAuto extends CommandOpMode {
             public boolean isFinished() {
                 Pose pose = follower.pose();
                 return !poseValid(from)
-                        || (poseValid(pose) && distance(pose, from) >= FLOWER_SCOOP_CLEAR_INCHES);
+                        || (poseValid(pose) && distance(pose, from) >= NEAR_FLOWER_EXIT_INTAKE_INCHES);
             }
 
             @Override
             public void end(boolean interrupted) {
-                flowerScoop.raise();
                 if (preFeedStartMs < 0) intake.stop();
-                Pose pose = follower.pose();
-                RobotLog.ii("Blue2Tips1.0", "%s: flower scoop raised %.1f in from the FLOWER at %.1f s", step,
-                        poseValid(from) && poseValid(pose) ? distance(pose, from) : Double.NaN, clock.seconds());
             }
         });
     }
@@ -493,12 +490,9 @@ public class Blue2TipsAuto extends CommandOpMode {
         return followPath(name, () -> path, 0, 0, END_STALL_DISTANCE_INCHES, PRE_FEED_START_INCHES);
     }
 
-    /**
-     * Follows {@code path} into a FLOWER and moves on {@link #FLOWER_MAX_MS} after reaching it, whether
-     * or not Pedro has finished (see FLOWER_CONTACT_INCHES for what counts as reaching it).
-     */
-    private Command followIntoFlower(String name, Path path) {
-        return followPath(name, () -> path, FLOWER_MAX_MS, FLOWER_CONTACT_INCHES, FLOWER_STALL_INCHES, 0);
+    private Command followPath(String name, Supplier<Path> path, long dwellMs, double arriveWithinInches,
+                               double stallWithinInches, double preFeedWithinInches) {
+        return followPath(name, path, dwellMs, arriveWithinInches, stallWithinInches, preFeedWithinInches, false);
     }
 
     /**
@@ -510,7 +504,7 @@ public class Blue2TipsAuto extends CommandOpMode {
      * end (0 = never) it starts the pre-volley feed.
      */
     private Command followPath(String name, Supplier<Path> path, long dwellMs, double arriveWithinInches,
-                               double stallWithinInches, double preFeedWithinInches) {
+                               double stallWithinInches, double preFeedWithinInches, boolean lowerScoopOnApproach) {
         return new CommandBase() {
             private final ElapsedTime timer = new ElapsedTime();
             private Pose end;
@@ -538,6 +532,12 @@ public class Blue2TipsAuto extends CommandOpMode {
                 if (arrivedMs < 0) {
                     Pose pose = follower.pose();
                     double toEnd = poseValid(pose) ? distance(pose, end) : Double.POSITIVE_INFINITY;
+                    if (lowerScoopOnApproach && flowerScoop.isRaised() && poseValid(pose)
+                            && shouldLowerNearFlowerScoop(pose, end, toEnd)) {
+                        flowerScoop.lower();
+                        RobotLog.ii("Blue2Tips1.0", "%s: scoop lowered at %.2f s, %.1f in from FLOWER",
+                                name, clock.seconds(), toEnd);
+                    }
                     if (toEnd <= preFeedWithinInches) startPreFeed();
                     boolean busy = follower.isBusy();
                     boolean close = busy && toEnd <= arriveWithinInches;

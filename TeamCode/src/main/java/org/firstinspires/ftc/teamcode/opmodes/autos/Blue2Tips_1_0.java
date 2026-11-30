@@ -12,7 +12,7 @@ import com.pedropathing.paths.Path;
  * their heading is unused). The path methods are the red ones unchanged. Generated from the red
  * route, not a Visualizer export: change the red route and regenerate, so both stay mirrored.
  */
-public final class Blue2Tips_1_0 {
+public final class  Blue2Tips_1_0 {
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
     public final Pose start = poseFactory.of(87.1344, 132.061, 90);

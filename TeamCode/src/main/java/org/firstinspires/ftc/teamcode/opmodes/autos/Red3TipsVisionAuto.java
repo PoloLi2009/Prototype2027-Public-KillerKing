@@ -18,6 +18,7 @@ import com.pedropathing.math.Vector2D;
 import com.pedropathing.paths.Path;
 import com.pedropathing.paths.curves.bezier.BezierCurve;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
@@ -65,6 +66,7 @@ import java.util.function.Supplier;
  * gates before 06, 07 and the 08 volley skip what no longer fits and park early, and a watchdog
  * cuts any step and parks from where the robot is once the time left only just covers the park.
  */
+@Disabled
 @Autonomous(name = "Red3Tips1.0 Vision (test)", group = "Auto")
 public class Red3TipsVisionAuto extends CommandOpMode {
     // Flywheel targets. Both start at the TeleOp default; tune each from test shots.

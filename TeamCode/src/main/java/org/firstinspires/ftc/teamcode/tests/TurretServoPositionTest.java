@@ -3,10 +3,12 @@ package org.firstinspires.ftc.teamcode.tests;
 import com.arcrobotics.ftclib.command.CommandOpMode;
 import com.arcrobotics.ftclib.command.InstantCommand;
 import com.arcrobotics.ftclib.command.button.Trigger;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 
+@Disabled
 @TeleOp(name = "Turret Servo Position Test", group = "Quest")
 public final class TurretServoPositionTest extends CommandOpMode {
     private Turret turret;

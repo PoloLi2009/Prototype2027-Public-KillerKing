@@ -17,6 +17,7 @@ import com.pedropathing.paths.Path;
 import com.pedropathing.paths.curves.Curve;
 import com.pedropathing.paths.curves.bezier.BezierCurve;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
@@ -59,6 +60,7 @@ import java.util.function.Supplier;
  * (84, 84) from there); 02 + 04 at the far spot fill the CELL that came up (84, 60) for tip 2; 06 +
  * 08 at the near spot go back to (84, 84) for tip 3. Each step's start time goes to RobotLog.
  */
+@Disabled
 @Autonomous(name = Blue3TipsAuto.NAME, group = "Auto")
 public class Blue3TipsAuto extends CommandOpMode {
     public static final String NAME = "Blue3Tips1.0";

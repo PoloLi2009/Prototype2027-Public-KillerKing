@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.tests;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.util.Range;
@@ -14,6 +15,7 @@ import org.firstinspires.ftc.teamcode.subsystems.drive.DriveConstants;
  * that keeps both directions near 0 deg and write it into DriveConstants; this test restores the
  * code value when it ends.
  */
+@Disabled
 @TeleOp(name = "Strafe Compensation Test", group = "Test")
 public class StrafeCompensationTest extends LinearOpMode {
     static final double STRAFE_POWER = 1.0;

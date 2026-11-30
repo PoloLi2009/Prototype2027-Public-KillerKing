@@ -13,9 +13,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 /**
  * Park-only autonomous: does nothing else, waits START_DELAY_SECONDS after START, then drives one
- * straight line from {@link #start} to {@link #park} and holds there until AUTO ends. The park point
- * is the Red2Tips1.0 / Blue2Tips1.0 park (end of 07 Park, within 0.03 in), so the default "Red" /
- * "Blue" TeleOp's preset start pose (PinpointConstants.RED/BLUE_TELEOP_START_POSE) fits it.
+ * straight line from {@link #start} to {@link #park} with the park heading.
  * Red and blue differ only in their poses: blue is red rotated 180 deg about the field center
  * (x' = 141.5 - x, y' = 141.5 - y, heading + 180).
  */

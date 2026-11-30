@@ -55,6 +55,7 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
     private VisionReadCommand visionReadCommand;
     private VisionLocalization localization;
     private TurretAimCommand turretAimCommand;
+    private double shotLockStartedAt = Double.NaN;
     private boolean deadZoneRumbling;
     private Pose2D startPose;
     // Loop time telemetry, for the Shooter Auto Tuner loop period: a running average, and the longest
@@ -116,9 +117,15 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
                     : PinpointConstants.BLUE_TELEOP_START_POSE;
         }
         Pinpoint pinpoint = new Pinpoint(hardwareMap, startPose);
-        hiveLights.setDefaultCommand(new RunCommand(() -> hiveLights.showDistance(
-                pinpoint.getRawOdometry(), alliance == Alliance.BLUE,
-                turretAimCommand != null && turretAimCommand.isInDeadZone()), hiveLights));
+        shotLockStartedAt = Double.NaN;
+        hiveLights.setDefaultCommand(new RunCommand(() -> {
+            if (isShotLocked()) {
+                hiveLights.showShotLock(getRuntime() - shotLockStartedAt);
+            } else {
+                hiveLights.showDistance(pinpoint.getRawOdometry(), alliance == Alliance.BLUE,
+                        turretAimCommand != null && turretAimCommand.isInDeadZone());
+            }
+        }, hiveLights));
         Turret turret = new Turret(hardwareMap);
         vision = new LimelightVision(hardwareMap, alliance);
         localization = new VisionLocalization();
@@ -126,7 +133,8 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         vision.setDefaultCommand(visionReadCommand);
 
         drive.setDefaultCommand(new DriveCommand(drive, gamepad1));
-        feedCommand = new FeedCommand(intake, gate, gamepad1, this::getRuntime, shooter::isReadyToFeed);
+        feedCommand = new FeedCommand(intake, gate, gamepad1, this::getRuntime, shooter::isReadyToFeed,
+                this::isShotLocked);
         intake.setDefaultCommand(feedCommand);
         turretAimCommand = new TurretAimCommand(visionReadCommand::getAimPose, vision::isBlueAlliance, turret);
         turret.setDefaultCommand(turretAimCommand);
@@ -145,6 +153,7 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         onPress(() -> gamepad1.b, visionReadCommand::forceVisionAlignment);
         // The co-driver can force the same Limelight alignment (gamepad 2 circle / B is otherwise unused).
         onPress(() -> gamepad2.b, visionReadCommand::forceVisionAlignment);
+        onPress(() -> gamepad2.y, this::toggleShotLock);
         onPress(() -> gamepad1.y, turretAimCommand::toggleAim);
         onPress(() -> gamepad1.x, drive::resetYaw);
         scheduleOnPress(() -> gamepad1.right_stick_button, new ConditionalCommand(
@@ -161,7 +170,8 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         telemetry.addLine(tuneShooter
                 ? "←/→ 调 RPM  LT 吸球  RT 射球  LB 反转  圆圈/B 强制 Limelight 校准（手柄 1、2 都可以）"
                 : "←/→ 调 RPM、圆圈/B 强制 Limelight 校准（手柄 1、2 都可以）  LT 吸球  RT 射球  LB 反转");
-        telemetry.addLine("↑/↓ 抬升  三角/Y 切换自瞄（默认开）  方块/X 重置驾驶朝向");
+        telemetry.addLine("手柄 1 ↑/↓ 抬升  三角/Y 切换自瞄（默认开）  方块/X 重置驾驶朝向");
+        telemetry.addLine("手柄 2 三角/Y 切换射球锁（默认可射球），锁定时双灯橙色双闪");
         telemetry.addLine("按下右摇杆 抬起/放下 Flower 铲（默认抬起）");
         if (tuneShooter) {
             bindShooterTuning();
@@ -233,6 +243,7 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         updateLoopTime();
         super.run();
         updateDeadZoneRumble();
+        telemetry.addData("射球", isShotLocked() ? "已锁定" : "已启用");
         telemetry.addData("循环时间", "平均 %.1f ms，最近 2 s 最长 %.1f ms", loopMsAverage,
                 Double.isNaN(loopMsShownMax) ? loopMsWindowMax : loopMsShownMax);
 
@@ -259,6 +270,14 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
                 flowerScoop.isRaised() ? "抬起" : "放下", flowerScoop.getPosition());
         telemetry.addData("Intake / 通道 实际功率", "%.2f / %.2f", intake.getIntakePower(), intake.getFeedPower());
         telemetry.update();
+    }
+
+    private boolean isShotLocked() {
+        return !Double.isNaN(shotLockStartedAt);
+    }
+
+    private void toggleShotLock() {
+        shotLockStartedAt = isShotLocked() ? Double.NaN : getRuntime();
     }
 
     private void bindShooterTuning() {
@@ -305,8 +324,8 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
     }
 
     /**
-     * Gamepad 1 rumbles continuously while the turret target is in its dead zone (the light shows red
-     * then too). Only the change is sent, so the Driver Station is not sent a rumble every loop.
+     * Gamepad 1 rumbles continuously while the turret target is in its dead zone.
+     * Only the change is sent, so the Driver Station is not sent a rumble every loop.
      */
     private void updateDeadZoneRumble() {
         boolean inDeadZone = turretAimCommand.isInDeadZone();

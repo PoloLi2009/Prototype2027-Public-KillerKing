@@ -11,5 +11,8 @@ public final class HiveLightsConstants {
     // goBILDA 3118-0808-0002 FTC servo positions. Red is slightly above the off threshold.
     public static final double OFF_POSITION = 0.0;
     public static final double RED_POSITION = 0.28;
+    public static final double ORANGE_POSITION = 0.333;
+    public static final double SHOT_LOCK_PULSE_SECONDS = 0.12;
+    public static final double SHOT_LOCK_PERIOD_SECONDS = 0.72;
     public static final double GREEN_POSITION = 0.50;
 }

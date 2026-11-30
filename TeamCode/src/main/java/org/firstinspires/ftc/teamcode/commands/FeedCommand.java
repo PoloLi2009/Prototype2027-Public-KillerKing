@@ -21,6 +21,8 @@ public final class FeedCommand extends CommandBase {
     private double fireStartTime;
     private boolean feedStarted;                      // latched: once a volley feeds, it never pauses
     private double feedWaitStartTime = Double.NaN;    // NaN until the volley starts waiting for the flywheel
+    private final BooleanSupplier shotLocked;
+    private boolean waitForRtRelease;
     private boolean wasFiring;
     private boolean wasIntaking;
 
@@ -30,12 +32,13 @@ public final class FeedCommand extends CommandBase {
      *                      stop until RT is released.
      */
     public FeedCommand(Intake intake, Gate gate, Gamepad gamepad, DoubleSupplier runtime,
-                       BooleanSupplier flywheelReady) {
+                       BooleanSupplier flywheelReady, BooleanSupplier shotLocked) {
         this.intake = intake;
         this.gate = gate;
         this.gamepad = gamepad;
         this.runtime = runtime;
         this.flywheelReady = flywheelReady;
+        this.shotLocked = shotLocked;
         addRequirements(intake, gate);
     }
 
@@ -48,7 +51,15 @@ public final class FeedCommand extends CommandBase {
     @Override
     public void execute() {
         double now = runtime.getAsDouble();
-        boolean firing = gamepad.right_trigger > IntakeConstants.TRIGGER_DEADZONE;
+        boolean locked = shotLocked.getAsBoolean();
+        boolean rtDown = gamepad.right_trigger > IntakeConstants.TRIGGER_DEADZONE;
+        // Unlocking alone must not fire a shot that the driver requested while locked.
+        if (locked) {
+            waitForRtRelease = rtDown;
+        } else if (!rtDown) {
+            waitForRtRelease = false;
+        }
+        boolean firing = rtDown && !locked && !waitForRtRelease;
         boolean intaking = gamepad.left_trigger > IntakeConstants.TRIGGER_DEADZONE;
         boolean firePressed = firing && !wasFiring;
         if (firePressed) {
@@ -60,7 +71,7 @@ public final class FeedCommand extends CommandBase {
         }
         if (firePressed) {
             gate.setOpen(true);
-        } else if (!firing && intaking && (!wasIntaking || wasFiring)) {
+        } else if ((locked && gate.isOpen()) || (!firing && intaking && (!wasIntaking || wasFiring))) {
             gate.setOpen(false);
         }
 
