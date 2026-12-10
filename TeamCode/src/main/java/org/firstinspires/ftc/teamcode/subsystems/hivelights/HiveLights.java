@@ -12,6 +12,7 @@ public final class HiveLights extends SubsystemBase {
     private final Servo firstLight;
     private final Servo secondLight;
     private double currentPosition = Double.NaN;
+    private long alignmentFlashUntilNanos;
 
     public HiveLights(HardwareMap hardwareMap) {
         firstLight = hardwareMap.tryGet(Servo.class, HiveLightsConstants.FIRST_LIGHT_NAME);
@@ -24,6 +25,7 @@ public final class HiveLights extends SubsystemBase {
      * distance range and red outside it.
      */
     public void showDistance(Pose2d rawOdometry, boolean blueAlliance, boolean turretDeadZone) {
+        if (showAlignmentFlash()) return;
         if (turretDeadZone) {
             setBoth(HiveLightsConstants.RED_POSITION);
             return;
@@ -45,14 +47,39 @@ public final class HiveLights extends SubsystemBase {
 
     /** Two short orange pulses followed by a longer gap, starting on the lock press. */
     public void showShotLock(double secondsSinceLock) {
+        if (showAlignmentFlash()) return;
         double phase = secondsSinceLock % HiveLightsConstants.SHOT_LOCK_PERIOD_SECONDS;
         double pulse = HiveLightsConstants.SHOT_LOCK_PULSE_SECONDS;
         boolean on = phase < pulse || (phase >= 2 * pulse && phase < 3 * pulse);
         setBoth(on ? HiveLightsConstants.ORANGE_POSITION : HiveLightsConstants.OFF_POSITION);
     }
 
+    public void showAutonomous(double elapsedSeconds) {
+        if (!Double.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
+            turnOff();
+            return;
+        }
+        double step = HiveLightsConstants.AUTO_COLOR_STEP_SECONDS;
+        int color = (int) ((elapsedSeconds / step) % HiveLightsConstants.AUTO_COLORS.length);
+        boolean on = elapsedSeconds % step < HiveLightsConstants.AUTO_COLOR_ON_SECONDS;
+        setBoth(on ? HiveLightsConstants.AUTO_COLORS[color] : HiveLightsConstants.OFF_POSITION);
+    }
+
     public void turnOff() {
+        alignmentFlashUntilNanos = 0;
         setBoth(HiveLightsConstants.OFF_POSITION);
+    }
+
+    public void flashAlignmentComplete() {
+        alignmentFlashUntilNanos = System.nanoTime()
+                + (long) (HiveLightsConstants.ALIGNMENT_FLASH_SECONDS * 1e9);
+        setBoth(HiveLightsConstants.BLUE_POSITION);
+    }
+
+    private boolean showAlignmentFlash() {
+        if (System.nanoTime() >= alignmentFlashUntilNanos) return false;
+        setBoth(HiveLightsConstants.BLUE_POSITION);
+        return true;
     }
 
     private void setBoth(double position) {

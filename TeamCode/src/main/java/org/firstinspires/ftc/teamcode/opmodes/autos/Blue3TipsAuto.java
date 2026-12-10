@@ -3,6 +3,8 @@ package org.firstinspires.ftc.teamcode.opmodes.autos;
 import com.arcrobotics.ftclib.command.Command;
 import com.arcrobotics.ftclib.command.CommandBase;
 import com.arcrobotics.ftclib.command.CommandOpMode;
+import org.firstinspires.ftc.teamcode.commands.AutonomousLightsCommand;
+import org.firstinspires.ftc.teamcode.subsystems.hivelights.HiveLights;
 import com.arcrobotics.ftclib.command.CommandScheduler;
 import com.arcrobotics.ftclib.command.InstantCommand;
 import com.arcrobotics.ftclib.command.ParallelDeadlineGroup;
@@ -32,7 +34,6 @@ import org.firstinspires.ftc.teamcode.subsystems.gate.Gate;
 import org.firstinspires.ftc.teamcode.subsystems.gate.GateConstants;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants;
-import org.firstinspires.ftc.teamcode.subsystems.pinpoint.AutoEndPose;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.ShooterConstants;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
@@ -43,11 +44,10 @@ import java.util.function.Supplier;
 
 /**
  * Blue alliance three-tip autonomous for Killer King: the STABLE version. Fixed route, no vision, no
- * branches. There is no blue experimental version (the red one is {@link Red3TipsVisionAuto}).
+ * branches. This is the current blue three-tip routine.
  *
- * <p>Blue copy of {@link Red3TipsAuto}, same program: the route is {@link Blue3Tips_1_0} (the red
- * route rotated 180 deg about the field center) and the turret aims at the blue HIVE. The turret
- * offsets and distances are the same as red's. Keep the two files in step when changing either.
+ * <p>The route is {@link Blue3Tips_1_0}, mirrored from the original red 1.0 route, and the turret
+ * aims at the blue HIVE. This route is independent of the current red 3.0 routine.
  *
  * <p>Pedro drives the route in {@link Blue3Tips_1_0}. The turret aims with the TeleOp's
  * {@link TurretAimCommand} (same blue targets and travel limit), fed by the Pedro pose, so it
@@ -159,8 +159,11 @@ public class Blue3TipsAuto extends CommandOpMode {
     private double preFeedStartMs = -1;   // clock ms when the current volley's pre-feed started
     private final ElapsedTime clock = new ElapsedTime();
 
+    private AutonomousLightsCommand autoLights;
+
     @Override
     public void initialize() {
+        autoLights = new AutonomousLightsCommand(new HiveLights(hardwareMap), this::getRuntime);
         // The Foresight config is static and outlives OpModes; make sure no speed cap is left from a
         // run that was cut inside a slow FLOWER approach (Pedro reverts it on follow() / stop()).
         Constants.foresightConfig.maxVelocityConstraint.set(ForesightConfig.Constraint.NONE);
@@ -206,20 +209,12 @@ public class Blue3TipsAuto extends CommandOpMode {
             // Set, not toggled: TurretAimCommand's default changed to on, and a toggle then turned it off.
             turretAim.setAimEnabled(true);
             routine = autoRoutine();
-            schedule(shooterCommand, turretAim, routine);
+            schedule(autoLights, shooterCommand, turretAim, routine);
             while (opModeIsActive() && routine.isScheduled()) {
                 run();
             }
         } finally {
-            // Also when the field stops AUTO at 30 s: the TeleOp "Blue After 3Tips" starts from here.
-            // Only once the routine ran (a stop during INIT would hand over the start pose).
-            // Red3Tips1.0 has no such hand-over: no TeleOp follows it.
-            if (routine != null && follower != null && poseValid(follower.pose())) {
-                Pose pose = follower.pose();
-                AutoEndPose.record(NAME, turretPose());
-                RobotLog.ii(NAME, "End pose handed to the TeleOp: Pedro (%.2f, %.2f, %.1f deg)", pose.x(), pose.y(),
-                        Math.toDegrees(pose.heading()));
-            }
+            if (autoLights != null) autoLights.cancel();
             cancelCommands();
             if (intake != null) intake.stop();
             if (gate != null) gate.setOpen(false);

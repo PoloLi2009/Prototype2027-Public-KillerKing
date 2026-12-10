@@ -10,6 +10,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.subsystems.hivelights.HiveLights;
 
 /**
  * Park-only autonomous: does nothing else, waits START_DELAY_SECONDS after START, then drives one
@@ -62,8 +63,10 @@ public abstract class ParkOnlyAuto extends LinearOpMode {
         boolean started = false;
         boolean finished = false;
         double badPoseSinceMs = -1;
+        HiveLights lights = new HiveLights(hardwareMap);
         try {
             while (opModeIsActive()) {
+                lights.showAutonomous(clock.seconds());
                 follower.update();
                 Pose pose = follower.pose();
                 boolean valid = poseValid(pose);
@@ -114,6 +117,7 @@ public abstract class ParkOnlyAuto extends LinearOpMode {
                 telemetry.update();
             }
         } finally {
+            lights.turnOff();
             follower.stop();
             follower.drivetrain.stop();
         }

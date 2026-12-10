@@ -2,6 +2,8 @@ package org.firstinspires.ftc.teamcode.subsystems.localization.fusion;
 
 import com.arcrobotics.ftclib.geometry.Pose2d;
 import com.arcrobotics.ftclib.geometry.Twist2d;
+import com.arcrobotics.ftclib.geometry.Rotation2d;
+import com.arcrobotics.ftclib.geometry.Translation2d;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -21,6 +23,13 @@ public class PoseHistory {
     }
     private final TreeMap<Double, Sample> samples = new TreeMap<>();
     public void clear() { samples.clear(); }
+    /** Keep exposure-time samples in the same coordinates as a rewritten Pinpoint. */
+    public void transformOdometry(Rotation2d rotation, Translation2d translation) {
+        samples.replaceAll((time, sample) -> new Sample(time,
+                new Pose2d(sample.odometry.getTranslation().rotateBy(rotation).plus(translation),
+                        sample.odometry.getRotation().plus(rotation)),
+                sample.turretDegrees, sample.turretTrackingErrorDegrees));
+    }
     public void add(double time, Pose2d odometry, double turretDegrees) {
         add(time, odometry, turretDegrees, 0);
     }

@@ -3,6 +3,8 @@ package org.firstinspires.ftc.teamcode.opmodes.autos;
 import com.arcrobotics.ftclib.command.Command;
 import com.arcrobotics.ftclib.command.CommandBase;
 import com.arcrobotics.ftclib.command.CommandOpMode;
+import org.firstinspires.ftc.teamcode.commands.AutonomousLightsCommand;
+import org.firstinspires.ftc.teamcode.subsystems.hivelights.HiveLights;
 import com.arcrobotics.ftclib.command.CommandScheduler;
 import com.arcrobotics.ftclib.command.InstantCommand;
 import com.arcrobotics.ftclib.command.ParallelDeadlineGroup;
@@ -41,8 +43,7 @@ import java.util.function.Supplier;
 
 /**
  * Red alliance two-tip autonomous for Killer King: the fallback with miss tolerance. Fixed route, no
- * vision, no branches, no partner preloads. Built from {@link Red3TipsAuto} (same building blocks),
- * which stays unchanged.
+ * vision, no branches, no partner preloads. This is the current red two-tip routine.
  *
  * <p>Pedro drives the route in {@link Red2Tips_1_0}. The turret aims with the TeleOp's
  * {@link TurretAimCommand} (same red targets and travel limit), fed by the Pedro pose, so it
@@ -156,8 +157,11 @@ public class Red2TipsAuto extends CommandOpMode {
     private double preFeedStartMs = -1;   // clock ms when the current volley's pre-feed started
     private final ElapsedTime clock = new ElapsedTime();
 
+    private AutonomousLightsCommand autoLights;
+
     @Override
     public void initialize() {
+        autoLights = new AutonomousLightsCommand(new HiveLights(hardwareMap), this::getRuntime);
         // The Foresight config is static and outlives OpModes; make sure no speed cap is left from a
         // run that was cut inside a slow FLOWER approach (Pedro reverts it on follow() / stop()).
         Constants.foresightConfig.maxVelocityConstraint.set(ForesightConfig.Constraint.NONE);
@@ -202,11 +206,12 @@ public class Red2TipsAuto extends CommandOpMode {
             // Set, not toggled: TurretAimCommand's default changed to on, and a toggle then turned it off.
             turretAim.setAimEnabled(true);
             routine = autoRoutine();
-            schedule(shooterCommand, turretAim, routine);
+            schedule(autoLights, shooterCommand, turretAim, routine);
             while (opModeIsActive() && routine.isScheduled()) {
                 run();
             }
         } finally {
+            if (autoLights != null) autoLights.cancel();
             cancelCommands();
             if (intake != null) intake.stop();
             if (gate != null) gate.setOpen(false);

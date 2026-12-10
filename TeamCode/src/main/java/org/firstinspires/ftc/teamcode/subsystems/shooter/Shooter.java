@@ -35,6 +35,7 @@ public final class Shooter extends SubsystemBase {
     private boolean hasPreviousFeedbackSample;
     private boolean readyToFeed;                  // |error| <= FEED_START_RPM (always in manual mode)
     private boolean manual;
+    private boolean flywheelEnabled = true;
     private double manualPower = ShooterConstants.INITIAL_MANUAL_POWER;
 
     // Shot log: filtered RPM of the last SHOT_WINDOW_SECONDS, the shot in progress and the last volley.
@@ -146,6 +147,14 @@ public final class Shooter extends SubsystemBase {
             filteredRpm = rawRpm;
             filterPrimed = true;
         }
+        if (!flywheelEnabled) {
+            readyToFeed = false;
+            inShot = false;
+            windowCount = 0;
+            resetFeedback();
+            setPower(0);
+            return;
+        }
         double error = targetRpm - filteredRpm;
         updateReadyToFeed(error);
         detectShot(now);
@@ -177,9 +186,8 @@ public final class Shooter extends SubsystemBase {
     }
 
     /**
-     * True while the filtered RPM is within FEED_START_RPM of the target: the TeleOp starts a volley
-     * only then (it does not pause once started). Always true in manual power mode; false until the
-     * first updateControl() after startControl().
+     * Measured-speed status for telemetry. TeleOp feeding does not wait on this value.
+     * False while disabled or before the first control sample, true in manual power mode.
      */
     public boolean isReadyToFeed() {
         return readyToFeed;
@@ -299,6 +307,22 @@ public final class Shooter extends SubsystemBase {
         return points[points.length - 1][1];
     }
 
+    /** Applies live test gains without restarting control or clearing feedback every loop. */
+    public boolean setPidf(double p, double i, double d, double f) {
+        if (!Double.isFinite(p) || !Double.isFinite(i) || !Double.isFinite(d) || !Double.isFinite(f)
+                || p < 0 || i < 0 || d < 0 || f < 0) {
+            return false;
+        }
+        if (gains.get(Gain.I) != i) {
+            integralPower = 0;
+        }
+        gains.put(Gain.P, p);
+        gains.put(Gain.I, i);
+        gains.put(Gain.D, d);
+        gains.put(Gain.F, f);
+        return true;
+    }
+
     public void selectGain(int direction) {
         Gain[] gainOptions = Gain.values();
         selectedGain = gainOptions[Math.floorMod(selectedGain.ordinal() + direction, gainOptions.length)];
@@ -311,6 +335,22 @@ public final class Shooter extends SubsystemBase {
         if (selectedGain == Gain.I) {
             integralPower = 0;
         }
+    }
+
+    public void toggleFlywheel() {
+        flywheelEnabled = !flywheelEnabled;
+        resetFeedback();
+        filterPrimed = false;
+        readyToFeed = false;
+        inShot = false;
+        windowCount = 0;
+        if (!flywheelEnabled) {
+            setPower(0);
+        }
+    }
+
+    public boolean isFlywheelEnabled() {
+        return flywheelEnabled;
     }
 
     public void toggleManualPower() {
@@ -333,6 +373,7 @@ public final class Shooter extends SubsystemBase {
     }
 
     public void addTelemetry(Telemetry telemetry) {
+        telemetry.addData("飞轮开关 (A/叉)", flywheelEnabled ? "开启" : "关闭");
         telemetry.addData("Shooter 目标 RPM", "%.0f", targetRpm);
         if (distanceRpmEnabled) {
             // The D-pad ← / → offset added to the distance table (0 = the table as measured).

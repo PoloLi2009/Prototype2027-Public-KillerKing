@@ -12,14 +12,17 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
+import org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit;
 
-public final class Pinpoint extends SubsystemBase {
+public final class                Pinpoint extends SubsystemBase {
     private final GoBildaPinpointDriver driver;
     private final Pose2D startPose;
     private boolean startPoseSet;
     private Pose2D pose;
     private Pose2d rawOdometry;
     private int rewrites;
+    private double speedMetersPerSecond = Double.NaN;
+    private double turnDegreesPerSecond = Double.NaN;
     private String status = "未配置";
 
     /** Starts at {@link PinpointConstants#START_POSE} (field center). */
@@ -53,6 +56,8 @@ public final class Pinpoint extends SubsystemBase {
 
     @Override
     public void periodic() {
+        speedMetersPerSecond = Double.NaN;
+        turnDegreesPerSecond = Double.NaN;
         if (driver == null) {
             return;
         }
@@ -79,6 +84,9 @@ public final class Pinpoint extends SubsystemBase {
                 && Double.isFinite(measuredPose.getY(DistanceUnit.INCH))
                 && Double.isFinite(measuredPose.getHeading(AngleUnit.DEGREES))) {
             updatePose(measuredPose);
+            speedMetersPerSecond = Math.hypot(driver.getVelX(DistanceUnit.METER),
+                    driver.getVelY(DistanceUnit.METER));
+            turnDegreesPerSecond = driver.getHeadingVelocity(UnnormalizedAngleUnit.DEGREES);
         } else {
             pose = null;
             rawOdometry = null;
@@ -115,6 +123,14 @@ public final class Pinpoint extends SubsystemBase {
     /** How many times vision has rewritten the Pinpoint pose since this OpMode started. */
     public int getRewriteCount() {
         return rewrites;
+    }
+
+    public double getSpeedMetersPerSecond() {
+        return speedMetersPerSecond;
+    }
+
+    public double getTurnDegreesPerSecond() {
+        return turnDegreesPerSecond;
     }
 
     public Pose2d getRawOdometry() {

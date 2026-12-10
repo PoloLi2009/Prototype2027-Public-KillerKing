@@ -4,7 +4,6 @@ import com.arcrobotics.ftclib.command.SubsystemBase;
 import com.arcrobotics.ftclib.geometry.Pose2d;
 import com.arcrobotics.ftclib.geometry.Rotation2d;
 import com.arcrobotics.ftclib.geometry.Translation2d;
-import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
@@ -59,14 +58,19 @@ public final class VisionLocalization extends SubsystemBase {
     private double lastPositionErrorMeters = Double.NaN;
     private double forcedAlignmentRequestTime = Double.NaN;
     private String forcedAlignmentStatus = "Not requested";
-    private boolean forcedPositionApplied;
-    private final double[] forcedHeadingErrors =
-            new double[VisionLocalizationConstants.FORCED_HEADING_FRAMES];
-    private int forcedHeadingFrames;
+    private PoseHistory.Sample lastQualifiedSample;
+    private boolean firing;
+    private boolean buttonAlignmentApplied;
     private boolean lastFrameStill;
     private boolean headingCalibrated;
-    private PoseHistory.Sample alignmentStart;
-    private Translation2d alignmentStartOffset;
+    private final Translation2d[] stableVisionPositions =
+            new Translation2d[VisionLocalizationConstants.MIN_ALIGNMENT_FRAMES];
+    private final Pose2d[] stableOdometry = new Pose2d[VisionLocalizationConstants.MIN_ALIGNMENT_FRAMES];
+    private final double[] stableHeadingErrors = new double[VisionLocalizationConstants.MIN_ALIGNMENT_FRAMES];
+    private double stationarySince = Double.NaN;
+    private boolean stationaryAligned;
+    private double shotAlignmentRequestTime = Double.NaN;
+    private String shotAlignmentStatus = "Not requested";
     private int alignmentFrames;
     private int lastPipeline = -1;
     private int accepted;
@@ -74,15 +78,38 @@ public final class VisionLocalization extends SubsystemBase {
 
     /**
      * Returns a new raw-Pinpoint-to-field alignment when vision corrects odometry, else null. The
-     * automatic correction only moves X/Y and keeps the current heading correction; a forced
-     * alignment (circle / B) also measures the heading.
+     * stationary correction averages five stable X/Y and heading measurements. RT and B directly
+     * overwrite X/Y and heading from a qualified exposure, independently of feeding.
      */
     public FieldAlignment update(double now, Pose2d odometry, Pose2D currentFieldPose, double turretClockwiseDegrees,
                          double turretTrackingErrorDegrees, LimelightVision.Frame frame) {
+        return update(now, odometry, currentFieldPose, turretClockwiseDegrees,
+                turretTrackingErrorDegrees, frame, Double.NaN, Double.NaN);
+    }
+
+    public FieldAlignment update(double now, Pose2d odometry, Pose2D currentFieldPose,
+                                 double turretClockwiseDegrees, double turretTrackingErrorDegrees,
+                                 LimelightVision.Frame frame, double speedMetersPerSecond,
+                                 double turnDegreesPerSecond) {
+        return update(now, odometry, currentFieldPose, turretClockwiseDegrees, turretTrackingErrorDegrees,
+                frame, speedMetersPerSecond, turnDegreesPerSecond, false);
+    }
+
+    public FieldAlignment update(double now, Pose2d odometry, Pose2D currentFieldPose,
+                                 double turretClockwiseDegrees, double turretTrackingErrorDegrees,
+                                 LimelightVision.Frame frame, double speedMetersPerSecond,
+                                 double turnDegreesPerSecond, boolean firing) {
         lastUpdateTime = now;
+        this.firing = firing;
+        buttonAlignmentApplied = false;
+        updateMotionState(now, odometry != null, speedMetersPerSecond, turnDegreesPerSecond);
+        if (now - lastFrameTime > VisionLocalizationConstants.MAX_FRAME_GAP_SECONDS) {
+            resetAlignmentConfirmation();
+        }
         boolean hasOdometry = odometry != null && currentFieldPose != null;
         if (hasOdometry != hasOdometryHistory) {
             history.clear();
+            lastQualifiedSample = null;
             resetAlignmentConfirmation();
             hasOdometryHistory = hasOdometry;
         }
@@ -95,6 +122,15 @@ public final class VisionLocalization extends SubsystemBase {
                 : null;
         PoseHistory.Sample past = readObservation(frame, rotation);
         expireForcedAlignment(now);
+        // A button can use the latest qualified result even if no camera frame arrived this loop.
+        // Matching the capture time prevents falling back behind a newer rejected observation.
+        if (past == null && hasOdometry && frame != null && lastQualifiedSample != null
+                && frame.approximateCaptureNanos / 1e9 == lastQualifiedSample.time
+                && now >= lastQualifiedSample.time
+                && (now - lastQualifiedSample.time) * 1000 <= VisionConstants.maxFrameAgeMs
+                && (Double.isFinite(shotAlignmentRequestTime) || Double.isFinite(forcedAlignmentRequestTime))) {
+            past = lastQualifiedSample;
+        }
         if (!hasOdometry || past == null) {
             return null;
         }
@@ -104,89 +140,106 @@ public final class VisionLocalization extends SubsystemBase {
         Translation2d currentOffset = new Translation2d(currentFieldPose.getX(DistanceUnit.METER),
                 currentFieldPose.getY(DistanceUnit.METER)).minus(odometry.getTranslation().rotateBy(rotation));
         lastPositionErrorMeters = offset.getDistance(currentOffset);
+        if (Double.isFinite(shotAlignmentRequestTime)) {
+            shotAlignmentRequestTime = Double.NaN;
+            shotAlignmentStatus = "Applied X/Y and heading while shooting";
+            return directAlignment(past, "Pinpoint X/Y and heading overwritten for RT");
+        }
         if (Double.isFinite(forcedAlignmentRequestTime)) {
-            return forcedAlignment(past, rotation, offset);
+            forcedAlignmentRequestTime = Double.NaN;
+            forcedAlignmentStatus = "Applied X/Y and heading directly";
+            return directAlignment(past, "Pinpoint X/Y and heading forced to Limelight");
         }
-        if (lastPositionErrorMeters < VisionLocalizationConstants.MIN_ALIGNMENT_POSITION_ERROR_METERS) {
+        if (firing) {
             resetAlignmentConfirmation();
-            status = "Pinpoint within vision threshold";
+            status = "RT held: no automatic heading correction";
             return null;
         }
-        if (!confirmedAlignment(past, offset)) {
-            status = "Confirming vision discrepancy";
+        if (!Double.isFinite(stationarySince)
+                || past.time - stationarySince < VisionLocalizationConstants.STATIONARY_SETTLE_SECONDS) {
+            status = "Waiting for stationary Pinpoint speed";
             return null;
         }
-        return applyAlignment(past, new FieldAlignment(rotation, offset), "Pinpoint X/Y aligned to Limelight");
+        if (stationaryAligned) {
+            status = "Aligned at this stop; waiting for movement or RT";
+            return null;
+        }
+        return stationaryAlignment(past);
     }
 
-    /**
-     * Applies the next valid Limelight frame to Pinpoint X/Y, skipping the distance threshold and the
-     * multi-frame confirmation, then measures the heading from
-     * {@link VisionLocalizationConstants#FORCED_HEADING_FRAMES} frames taken with the turret and the
-     * chassis still, and applies X/Y and heading together. The request is dropped if no valid frame
-     * arrives within {@link VisionLocalizationConstants#FORCED_ALIGNMENT_TIMEOUT_SECONDS}; the heading
-     * step gives up after {@link VisionLocalizationConstants#FORCED_HEADING_TIMEOUT_SECONDS}.
-     */
+    private void updateMotionState(double now, boolean hasOdometry, double speed, double turn) {
+        boolean stationary = hasOdometry && Double.isFinite(speed) && Double.isFinite(turn)
+                && Math.abs(speed) <= VisionLocalizationConstants.STATIONARY_MAX_SPEED_METERS_PER_SECOND
+                && Math.abs(turn) <= VisionLocalizationConstants.STATIONARY_MAX_TURN_DEGREES_PER_SECOND;
+        if (!stationary) {
+            stationarySince = Double.NaN;
+            stationaryAligned = false;
+            resetAlignmentConfirmation();
+        } else if (!Double.isFinite(stationarySince)) {
+            stationarySince = now;
+        }
+    }
+
+    /** RT requests one correction in parallel with firing, until a frame arrives or RT is released. */
+    public void requestShotAlignment(double now) {
+        if (Double.isFinite(forcedAlignmentRequestTime)) {
+            forcedAlignmentRequestTime = Double.NaN;
+            forcedAlignmentStatus = "Superseded by RT alignment";
+        }
+        shotAlignmentRequestTime = now;
+        shotAlignmentStatus = "Shooting; waiting for valid Limelight (no feed delay)";
+    }
+
+    public void cancelShotAlignment() {
+        if (Double.isFinite(shotAlignmentRequestTime)) {
+            shotAlignmentStatus = "Cancelled: RT released";
+        }
+        shotAlignmentRequestTime = Double.NaN;
+    }
+
+    /** B overwrites the full chassis pose using the first qualified current result. */
     public void requestForcedAlignment(double now) {
+        if (Double.isFinite(shotAlignmentRequestTime)) {
+            shotAlignmentRequestTime = Double.NaN;
+            shotAlignmentStatus = "Superseded by manual B alignment";
+        }
         forcedAlignmentRequestTime = now;
-        forcedPositionApplied = false;
-        forcedHeadingFrames = 0;
         forcedAlignmentStatus = "Waiting for valid Limelight frame";
     }
 
-    private FieldAlignment forcedAlignment(PoseHistory.Sample past, Rotation2d rotation, Translation2d offset) {
-        FieldAlignment positionOnly = null;
-        if (!forcedPositionApplied) {
-            forcedPositionApplied = true;
-            forcedAlignmentStatus = "X/Y applied; measuring heading (hold still)";
-            positionOnly = applyAlignment(past, new FieldAlignment(rotation, offset),
-                    "Pinpoint X/Y forced to Limelight");
-        }
-        if (!lastFrameStill) {
-            return positionOnly;
-        }
-
-        // Heading correction this frame implies: vision field heading minus raw Pinpoint heading.
-        forcedHeadingErrors[forcedHeadingFrames++] =
-                correctedVision.getRotation().minus(past.odometry.getRotation()).getRadians();
-        if (forcedHeadingFrames < VisionLocalizationConstants.FORCED_HEADING_FRAMES) {
-            return positionOnly;
-        }
-        forcedHeadingFrames = 0;
-        double sin = 0;
-        double cos = 0;
-        for (double error : forcedHeadingErrors) {
-            sin += Math.sin(error);
-            cos += Math.cos(error);
-        }
-        Rotation2d measured = new Rotation2d(Math.atan2(sin, cos));
-        double spread = 0;
-        for (double error : forcedHeadingErrors) {
-            spread = Math.max(spread, Math.abs(new Rotation2d(error).minus(measured).getDegrees()));
-        }
-        if (spread > VisionLocalizationConstants.FORCED_HEADING_MAX_SPREAD_DEGREES) {
-            forcedAlignmentStatus = String.format("X/Y applied; heading frames %.1f° apart, retrying", spread);
-            return positionOnly;
-        }
-
-        forcedAlignmentRequestTime = Double.NaN;
+    private FieldAlignment directAlignment(PoseHistory.Sample past, String newStatus) {
+        Rotation2d rotation = correctedVision.getRotation().minus(past.odometry.getRotation());
         headingCalibrated = true;
-        double change = measured.minus(rotation).getDegrees();
-        forcedAlignmentStatus = String.format("Applied X/Y and heading (%+.1f°)", change);
-        RobotLog.ii("KillerKingVision", "Forced heading: %+.1f deg change, correction %.1f deg, spread %.1f deg",
-                change, measured.getDegrees(), spread);
-        return applyAlignment(past, new FieldAlignment(measured, offsetAt(past, measured)),
-                "Pinpoint X/Y and heading forced to Limelight");
+        stationaryAligned = true;
+        buttonAlignmentApplied = true;
+        return applyAlignment(past, new FieldAlignment(rotation, offsetAt(past, rotation)), newStatus);
+    }
+
+    public boolean hasPendingButtonAlignment() {
+        return Double.isFinite(shotAlignmentRequestTime) || Double.isFinite(forcedAlignmentRequestTime);
+    }
+
+    public boolean wasButtonAlignmentApplied() {
+        return buttonAlignmentApplied;
     }
 
     /**
      * Call after the odometry device was rewritten with an alignment from {@link #update}: the raw pose
-     * jumped, so the stored history (and any half-confirmed automatic correction) no longer matches it.
-     * Frames captured before the rewrite then fall outside the history and are dropped; a forced
-     * heading measurement in progress carries on with new frames.
+     * jumped, so the stored history no longer matches it. This legacy clear-only hook is retained;
+     * callers with a known transform use the overload below to preserve exposure history.
      */
     public void onOdometryRewritten() {
         history.clear();
+        lastQualifiedSample = null;
+        resetAlignmentConfirmation();
+    }
+
+    /** Rebase every exposure sample, so an old camera frame cannot apply the same correction twice. */
+    public void onOdometryRewritten(FieldAlignment alignment) {
+        history.transformOdometry(alignment.rotation, alignment.translation);
+        if (lastQualifiedSample != null) {
+            lastQualifiedSample = history.sample(lastQualifiedSample.time);
+        }
         resetAlignmentConfirmation();
     }
 
@@ -195,12 +248,9 @@ public final class VisionLocalization extends SubsystemBase {
             return;
         }
         double age = now - forcedAlignmentRequestTime;
-        if (!forcedPositionApplied && age > VisionLocalizationConstants.FORCED_ALIGNMENT_TIMEOUT_SECONDS) {
+        if (age > VisionLocalizationConstants.FORCED_ALIGNMENT_TIMEOUT_SECONDS) {
             forcedAlignmentRequestTime = Double.NaN;
             forcedAlignmentStatus = "Timed out: no valid Limelight frame";
-        } else if (forcedPositionApplied && age > VisionLocalizationConstants.FORCED_HEADING_TIMEOUT_SECONDS) {
-            forcedAlignmentRequestTime = Double.NaN;
-            forcedAlignmentStatus = "X/Y applied; heading timed out (stop and let the turret settle)";
         }
     }
 
@@ -235,7 +285,8 @@ public final class VisionLocalization extends SubsystemBase {
         }
 
         double capture = frame.approximateCaptureNanos / 1e9;
-        if (capture <= lastFrameTime) {
+        if (capture == lastFrameTime) return null; // Repeated camera result is not a new observation.
+        if (capture < lastFrameTime) {
             reject("Vision frame out of order");
             return null;
         }
@@ -295,6 +346,7 @@ public final class VisionLocalization extends SubsystemBase {
         }
         lastPipeline = frame.pipeline;
         lastFrameTime = capture;
+        lastQualifiedSample = past;
         return past;
     }
 
@@ -313,22 +365,56 @@ public final class VisionLocalization extends SubsystemBase {
                         <= VisionLocalizationConstants.FORCED_HEADING_MAX_CHASSIS_TURN_DEGREES;
     }
 
-    private boolean confirmedAlignment(PoseHistory.Sample sample, Translation2d offset) {
-        if (alignmentStart == null || alignmentStartOffset.getDistance(offset)
-                > VisionLocalizationConstants.ALIGNMENT_POSITION_TOLERANCE_METERS) {
-            alignmentStart = sample;
-            alignmentStartOffset = offset;
-            alignmentFrames = 1;
-        } else {
-            alignmentFrames++;
+    private FieldAlignment stationaryAlignment(PoseHistory.Sample past) {
+        if (!lastFrameStill) {
+            resetAlignmentConfirmation();
+            status = "Waiting for still turret and chassis heading";
+            return null;
         }
-        return alignmentFrames >= VisionLocalizationConstants.MIN_ALIGNMENT_FRAMES
-                && sample.time - alignmentStart.time >= VisionLocalizationConstants.ALIGNMENT_CONFIRMATION_SECONDS;
+        Translation2d position = correctedVision.getTranslation();
+        for (int i = 0; i < alignmentFrames; i++) {
+            if (stableVisionPositions[i].getDistance(position)
+                    > VisionLocalizationConstants.ALIGNMENT_POSITION_TOLERANCE_METERS) {
+                resetAlignmentConfirmation();
+                break;
+            }
+        }
+        stableVisionPositions[alignmentFrames] = position;
+        stableOdometry[alignmentFrames] = past.odometry;
+        stableHeadingErrors[alignmentFrames] =
+                correctedVision.getRotation().minus(past.odometry.getRotation()).getRadians();
+        alignmentFrames++;
+        status = "Confirming stationary vision: " + alignmentFrames + "/"
+                + VisionLocalizationConstants.MIN_ALIGNMENT_FRAMES;
+        if (alignmentFrames < VisionLocalizationConstants.MIN_ALIGNMENT_FRAMES) return null;
+
+        double sin = 0, cos = 0;
+        for (double error : stableHeadingErrors) {
+            sin += Math.sin(error);
+            cos += Math.cos(error);
+        }
+        Rotation2d rotation = new Rotation2d(Math.atan2(sin, cos));
+        for (double error : stableHeadingErrors) {
+            if (Math.abs(new Rotation2d(error).minus(rotation).getDegrees())
+                    > VisionLocalizationConstants.FORCED_HEADING_MAX_SPREAD_DEGREES) {
+                resetAlignmentConfirmation();
+                status = "Stationary vision heading unstable; retrying";
+                return null;
+            }
+        }
+        Translation2d offset = new Translation2d();
+        for (int i = 0; i < stableVisionPositions.length; i++) {
+            offset = offset.plus(stableVisionPositions[i]
+                    .minus(stableOdometry[i].getTranslation().rotateBy(rotation)));
+        }
+        offset = offset.times(1.0 / stableVisionPositions.length);
+        headingCalibrated = true;
+        stationaryAligned = true;
+        return applyAlignment(past, new FieldAlignment(rotation, offset),
+                "Pinpoint X/Y and heading aligned from 5 stable stationary frames");
     }
 
     private void resetAlignmentConfirmation() {
-        alignmentStart = null;
-        alignmentStartOffset = null;
         alignmentFrames = 0;
     }
 
@@ -398,6 +484,16 @@ public final class VisionLocalization extends SubsystemBase {
     }
 
     public Pose2d getCorrectedVision() { return correctedVision; }
+    /** Odometry at the same exposure as the current qualified vision result, or null if invalid. */
+    public Pose2d getComparisonOdometry(LimelightVision.Frame currentFrame) {
+        if (currentFrame == null || lastQualifiedSample == null
+                || currentFrame.approximateCaptureNanos / 1e9 != lastQualifiedSample.time
+                || lastUpdateTime < lastQualifiedSample.time
+                || (lastUpdateTime - lastQualifiedSample.time) * 1000 > VisionConstants.maxFrameAgeMs) {
+            return null;
+        }
+        return lastQualifiedSample.odometry;
+    }
     public Pose2d getFreshVisionPose() {
         return getVisionAgeSeconds() * 1000.0 <= VisionConstants.maxFrameAgeMs ? correctedVision : null;
     }
@@ -416,6 +512,7 @@ public final class VisionLocalization extends SubsystemBase {
     public int getAlignmentFrames() { return alignmentFrames; }
     public String getStatus() { return status; }
     public String getForcedAlignmentStatus() { return forcedAlignmentStatus; }
+    public String getShotAlignmentStatus() { return shotAlignmentStatus; }
     /** Whether a forced alignment has corrected the heading since this OpMode started. */
     public boolean isHeadingCalibrated() { return headingCalibrated; }
     public int getAcceptedCount() { return accepted; }

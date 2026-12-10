@@ -28,20 +28,17 @@ public final class VisionLocalizationConstants {
     public static final double MAX_TURRET_TRACKING_ERROR_DEGREES = 5.0;
     public static double maxTurretSpeedDegreesPerSecond = 90.0;
     public static final double MAX_FRAME_GAP_SECONDS = 0.2;
+    public static final double DASHBOARD_PERIOD_SECONDS = 0.05;
 
-    public static final double MIN_ALIGNMENT_POSITION_ERROR_METERS = 0.30;
-    public static final double ALIGNMENT_CONFIRMATION_SECONDS = 0.60;
-    public static final int MIN_ALIGNMENT_FRAMES = 3;
-    public static final double ALIGNMENT_POSITION_TOLERANCE_METERS = 0.12;
+    public static final int MIN_ALIGNMENT_FRAMES = 5;
+    public static final double ALIGNMENT_POSITION_TOLERANCE_METERS = 0.05;
+    public static final double STATIONARY_MAX_SPEED_METERS_PER_SECOND = 0.02;
+    public static final double STATIONARY_MAX_TURN_DEGREES_PER_SECOND = 2.0;
+    public static final double STATIONARY_SETTLE_SECONDS = 0.20;
     // A forced alignment (TeleOp circle / B) is dropped if no valid frame arrives within this time.
     public static final double FORCED_ALIGNMENT_TIMEOUT_SECONDS = 1.0;
 
-    // Forced heading: after the forced X/Y, average this many frames taken with the turret and the
-    // chassis still. The vision heading adds the turret angle, which is only estimated from the
-    // servo command (no feedback), so moving frames are not used. Without enough still frames within
-    // the timeout (counted from the button press) only the X/Y correction stays.
-    public static final int FORCED_HEADING_FRAMES = 5;
-    public static final double FORCED_HEADING_TIMEOUT_SECONDS = 2.0;
+    // The five-frame stationary calibration also checks camera/turret heading stability.
     // Still = the turret estimate has reached its command and, over the last STILL_SECONDS, moved at
     // most MAX_TURRET_CHANGE while the chassis turned at most MAX_CHASSIS_TURN.
     public static final double FORCED_HEADING_STILL_SECONDS = 0.25;

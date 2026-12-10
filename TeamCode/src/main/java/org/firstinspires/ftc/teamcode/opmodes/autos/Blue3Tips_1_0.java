@@ -6,11 +6,11 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 
 /**
- * Pedro route for the STABLE Blue3Tips1.0: {@link Red3Tips_1_0} mirrored to the blue side.
+ * Pedro route for Blue3Tips1.0, mirrored from the original red 1.0 route.
  * Every pose is the red one rotated 180 deg about the field center (point symmetry, Pedro field
  * 141.5 in): x' = 141.5 - x, y' = 141.5 - y, heading + 180 deg (control points keep their exported 0;
  * their heading is unused). The path methods are the red ones unchanged. Generated from the red
- * route, not a Visualizer export: change the red route and regenerate, so both stay mirrored.
+ * route, not a Visualizer export. This blue route is maintained independently of red 3.0.
  */
 public final class Blue3Tips_1_0 {
     public static final double FIELD_SIZE_IN = 141.5;

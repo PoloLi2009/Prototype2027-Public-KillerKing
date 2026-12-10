@@ -16,7 +16,7 @@ public final class IntakeConstants {
     // The intake stays at this one height in every OpMode: no raised / pickup positions any more
     // (2026-11-27; before: raised 0.70, pickup 0.53). Larger = higher. The TeleOp D-pad can still
     // nudge it by LIFT_STEP.
-    public static final double LIFT_POSITION = 0.56;
+    public static final double LIFT_POSITION = 0.53;
     public static final double LIFT_STEP = 0.1;
     public static final double LIFT_MIN = 0.2;
     public static final double LIFT_MAX = 0.8;

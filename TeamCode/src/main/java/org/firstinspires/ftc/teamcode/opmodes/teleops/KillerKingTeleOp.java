@@ -18,14 +18,15 @@ import org.firstinspires.ftc.teamcode.commands.RaiseFlowerScoopCommand;
 import org.firstinspires.ftc.teamcode.commands.ShooterCommand;
 import org.firstinspires.ftc.teamcode.commands.TurretAimCommand;
 import org.firstinspires.ftc.teamcode.commands.VisionReadCommand;
+import org.firstinspires.ftc.teamcode.commands.VisionDashboardCommand;
 import org.firstinspires.ftc.teamcode.subsystems.drive.Drive;
 import org.firstinspires.ftc.teamcode.subsystems.drive.DriveConstants;
 import org.firstinspires.ftc.teamcode.subsystems.flowerscoop.FlowerScoop;
 import org.firstinspires.ftc.teamcode.subsystems.gate.Gate;
 import org.firstinspires.ftc.teamcode.subsystems.hivelights.HiveLights;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants;
 import org.firstinspires.ftc.teamcode.subsystems.localization.VisionLocalization;
-import org.firstinspires.ftc.teamcode.subsystems.pinpoint.AutoEndPose;
 import org.firstinspires.ftc.teamcode.subsystems.pinpoint.Pinpoint;
 import org.firstinspires.ftc.teamcode.subsystems.pinpoint.PinpointConstants;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
@@ -39,11 +40,6 @@ import java.util.function.BooleanSupplier;
 public abstract class KillerKingTeleOp extends CommandOpMode {
     private final Alliance alliance;
     private final boolean tuneShooter;
-    // A TeleOp that follows a particular autonomous: its preset start pose, and the autonomous whose
-    // measured end pose (AutoEndPose) replaces it when fresh. Null for the other TeleOps.
-    private final Pose2D presetStartPose;
-    private final String afterAutonomous;
-    private String startPoseSource = "preset";
     private Drive drive;
     private Shooter shooter;
     private Intake intake;
@@ -53,6 +49,7 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
     private LimelightVision vision;
     private FeedCommand feedCommand;
     private VisionReadCommand visionReadCommand;
+    private VisionDashboardCommand visionDashboardCommand;
     private VisionLocalization localization;
     private TurretAimCommand turretAimCommand;
     private double shotLockStartedAt = Double.NaN;
@@ -68,27 +65,8 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
     private double loopMsShownMax = Double.NaN;
 
     protected KillerKingTeleOp(Alliance alliance, boolean tuneShooter) {
-        this(alliance, tuneShooter, null, null);
-    }
-
-    /**
-     * A TeleOp that starts where {@code afterAutonomous} ended: its measured end pose if it handed one
-     * over within AutoEndPose.MAX_AGE_SECONDS, else {@code presetStartPose}.
-     */
-    protected KillerKingTeleOp(Alliance alliance, Pose2D presetStartPose, String afterAutonomous) {
-        this(alliance, false, presetStartPose, afterAutonomous);
-    }
-
-    private KillerKingTeleOp(Alliance alliance, boolean tuneShooter, Pose2D presetStartPose,
-                             String afterAutonomous) {
         this.alliance = alliance;
         this.tuneShooter = tuneShooter;
-        this.presetStartPose = presetStartPose;
-        this.afterAutonomous = afterAutonomous;
-    }
-
-    protected String previousAutonomous() {
-        return afterAutonomous;
     }
 
     @Override
@@ -102,20 +80,10 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         gate = new Gate(hardwareMap);
         flowerScoop = new FlowerScoop(hardwareMap);
         hiveLights = new HiveLights(hardwareMap);
-        // Red / Blue start where their AUTO parks; the Limelight tuning TeleOps keep the field center.
-        // A TeleOp after a particular AUTO prefers that AUTO's measured end pose.
-        String source = previousAutonomous();
-        if (source != null) {
-            Pose2D handed = AutoEndPose.recent(source);
-            startPose = handed != null ? handed : presetStartPose;
-            startPoseSource = handed != null
-                    ? String.format("%s 实测终点（%.0f s 前）", source, AutoEndPose.ageSeconds())
-                    : String.format("%s 预设终点（没有 2 分钟内的实测终点）", source);
-        } else {
-            startPose = tuneShooter ? PinpointConstants.START_POSE
-                    : alliance == Alliance.RED ? PinpointConstants.RED_TELEOP_START_POSE
-                    : PinpointConstants.BLUE_TELEOP_START_POSE;
-        }
+        // Match TeleOps use the alliance's two-tip park pose; tuning starts at the field center.
+        startPose = tuneShooter ? PinpointConstants.START_POSE
+                : alliance == Alliance.RED ? PinpointConstants.RED_TELEOP_START_POSE
+                : PinpointConstants.BLUE_TELEOP_START_POSE;
         Pinpoint pinpoint = new Pinpoint(hardwareMap, startPose);
         shotLockStartedAt = Double.NaN;
         hiveLights.setDefaultCommand(new RunCommand(() -> {
@@ -129,12 +97,15 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         Turret turret = new Turret(hardwareMap);
         vision = new LimelightVision(hardwareMap, alliance);
         localization = new VisionLocalization();
-        visionReadCommand = new VisionReadCommand(vision, pinpoint, turret, localization);
+        visionReadCommand = new VisionReadCommand(vision, pinpoint, turret, localization,
+                hiveLights::flashAlignmentComplete,
+                () -> gamepad1.right_trigger > IntakeConstants.TRIGGER_DEADZONE);
         vision.setDefaultCommand(visionReadCommand);
+        visionDashboardCommand = new VisionDashboardCommand(vision, localization);
 
         drive.setDefaultCommand(new DriveCommand(drive, gamepad1));
-        feedCommand = new FeedCommand(intake, gate, gamepad1, this::getRuntime, shooter::isReadyToFeed,
-                this::isShotLocked);
+        feedCommand = new FeedCommand(intake, gate, gamepad1, this::getRuntime,
+                this::isShotLocked, visionReadCommand::cancelShotAlignment);
         intake.setDefaultCommand(feedCommand);
         turretAimCommand = new TurretAimCommand(visionReadCommand::getAimPose, vision::isBlueAlliance, turret);
         turret.setDefaultCommand(turretAimCommand);
@@ -143,18 +114,23 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         onPress(() -> gamepad1.dpad_left, () -> shooter.adjustRpm(-1));
         onPress(() -> gamepad1.dpad_right, () -> shooter.adjustRpm(1));
         if (!tuneShooter) {
-            // The co-driver trims the flywheel RPM the same way, in every match TeleOp (Red, Blue and the
-            // After 3Tips ones). The tuning TeleOps keep gamepad 2 ← / → for selecting a gain.
+            // Both match TeleOps use gamepad 2 for RPM trim; tuning uses it to select a gain.
             onPress(() -> gamepad2.dpad_left, () -> shooter.adjustRpm(-1));
             onPress(() -> gamepad2.dpad_right, () -> shooter.adjustRpm(1));
         }
         onPress(() -> gamepad1.dpad_up, intake::raiseLift);
         onPress(() -> gamepad1.dpad_down, intake::lowerLift);
         onPress(() -> gamepad1.b, visionReadCommand::forceVisionAlignment);
+        onPress(() -> gamepad1.right_trigger > IntakeConstants.TRIGGER_DEADZONE, () -> {
+            if (!isShotLocked()) {
+                visionReadCommand.requestShotAlignment();
+            }
+        });
         // The co-driver can force the same Limelight alignment (gamepad 2 circle / B is otherwise unused).
         onPress(() -> gamepad2.b, visionReadCommand::forceVisionAlignment);
         onPress(() -> gamepad2.y, this::toggleShotLock);
         onPress(() -> gamepad1.y, turretAimCommand::toggleAim);
+        onPress(() -> gamepad1.a, shooter::toggleFlywheel);
         onPress(() -> gamepad1.x, drive::resetYaw);
         scheduleOnPress(() -> gamepad1.right_stick_button, new ConditionalCommand(
                 new LowerFlowerScoopCommand(flowerScoop),
@@ -164,13 +140,10 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         telemetry.addLine("Killer King 初始化完成");
         telemetry.addLine(String.format("Pinpoint 初始位姿 (%.1f, %.1f) in, %.1f°", startPose.getX(DistanceUnit.INCH),
                 startPose.getY(DistanceUnit.INCH), startPose.getHeading(AngleUnit.DEGREES)));
-        if (afterAutonomous != null) {
-            telemetry.addLine("初始位姿来源: " + startPoseSource);
-        }
         telemetry.addLine(tuneShooter
                 ? "←/→ 调 RPM  LT 吸球  RT 射球  LB 反转  圆圈/B 强制 Limelight 校准（手柄 1、2 都可以）"
                 : "←/→ 调 RPM、圆圈/B 强制 Limelight 校准（手柄 1、2 都可以）  LT 吸球  RT 射球  LB 反转");
-        telemetry.addLine("手柄 1 ↑/↓ 抬升  三角/Y 切换自瞄（默认开）  方块/X 重置驾驶朝向");
+        telemetry.addLine("手柄 1 ↑/↓ 抬升  三角/Y 切换自瞄（默认开）  叉/A 开关飞轮  方块/X 重置驾驶朝向");
         telemetry.addLine("手柄 2 三角/Y 切换射球锁（默认可射球），锁定时双灯橙色双闪");
         telemetry.addLine("按下右摇杆 抬起/放下 Flower 铲（默认抬起）");
         if (tuneShooter) {
@@ -211,7 +184,7 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
                     - startPose.getHeading(AngleUnit.DEGREES));
             schedule(drive.getDefaultCommand(), visionReadCommand,
                     turretAimCommand, shooter.getDefaultCommand(), feedCommand,
-                    hiveLights.getDefaultCommand());
+                    hiveLights.getDefaultCommand(), visionDashboardCommand);
             while (opModeIsActive()) {
                 run();
             }
@@ -244,6 +217,7 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         super.run();
         updateDeadZoneRumble();
         telemetry.addData("射球", isShotLocked() ? "已锁定" : "已启用");
+        telemetry.addData("射球视觉（并行）", localization.getShotAlignmentStatus());
         telemetry.addData("循环时间", "平均 %.1f ms，最近 2 s 最长 %.1f ms", loopMsAverage,
                 Double.isNaN(loopMsShownMax) ? loopMsWindowMax : loopMsShownMax);
 

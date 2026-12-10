@@ -41,13 +41,8 @@ public final class ShooterConstants {
     public static final double FILTER_TIME_CONSTANT_SECONDS = 0.03;
     public static final double MIN_CONTROL_DT_SECONDS = 1e-4;
 
-    // TeleOp volley start (FeedCommand): after RT opens the gate, the intake and channel motors start
-    // once the filtered RPM is within FEED_START_RPM of the target, or after FEED_MAX_WAIT_SECONDS
-    // anyway (a flywheel that cannot reach the target, or a bad encoder, must not block shooting).
-    // Once started they run until RT is released and never pause for the flywheel (user, 2026-11-27;
-    // the earlier mid-volley pauses, 80 / 35 RPM and then 120 / 70 RPM, were removed).
+    // Measured-speed status for telemetry; it does not gate TeleOp feeding.
     public static final double FEED_START_RPM = 70;
-    public static final double FEED_MAX_WAIT_SECONDS = 0.3;
 
     // Shot log (diagnostics only, does not change the control): a ball is counted when the filtered RPM
     // falls SHOT_DROP_RPM below its highest value of the last SHOT_WINDOW_SECONDS while under the target
@@ -61,16 +56,16 @@ public final class ShooterConstants {
     public static final double VOLLEY_GAP_SECONDS = 0.8;
     public static final int SHOTS_SHOWN = 6;
 
-    // Distance to the target Hive (cm) and flywheel target RPM, 125 RPM below the 2026-11-28 measurements with the plain PIDF
+    // Distance to the target Hive (cm) and flywheel target RPM, 90 RPM below the 2026-11-28 measurements with the plain PIDF
     // above (KP 0.0014 / KI 0 / KD 0 / KF 0.00018). Must be sorted by distance; outside 95-130 cm the
     // end points are used. 123.8 cm needs 60 RPM more than 125 cm, as measured; re-check those two.
     // (2026-11-27, KP 0.0014 / KI 0.0007 / KF 0.000174: 104 / 3275, 118.4 / 3350, 138.4 / 3400,
     // 170 / 3600. Before, under KP 0.001 / KD 0.0001 / KF 0.0002: 109.4 / 3177, 125.2 / 3277, 143.0 / 3427.)
     static final double[][] DISTANCE_RPM_POINTS = {
-            {95.0, 3175},
-            {123.8, 3335},
-            {125.0, 3275},
-            {130.0, 3325}
+            {95.0, 3210},
+            {123.8, 3370},
+            {125.0, 3310},
+            {130.0, 3360}
     };
 
     public enum Gain {

@@ -3,6 +3,8 @@ package org.firstinspires.ftc.teamcode.opmodes.autos;
 import com.arcrobotics.ftclib.command.Command;
 import com.arcrobotics.ftclib.command.CommandBase;
 import com.arcrobotics.ftclib.command.CommandOpMode;
+import org.firstinspires.ftc.teamcode.commands.AutonomousLightsCommand;
+import org.firstinspires.ftc.teamcode.subsystems.hivelights.HiveLights;
 import com.pedropathing.algorithm.ForesightConfig;
 import com.pedropathing.api.Paths;
 import com.pedropathing.follower.Follower;
@@ -23,7 +25,6 @@ import org.firstinspires.ftc.teamcode.subsystems.gate.Gate;
 import org.firstinspires.ftc.teamcode.subsystems.gate.GateConstants;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants;
-import org.firstinspires.ftc.teamcode.subsystems.pinpoint.AutoEndPose;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 
@@ -31,6 +32,7 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 @Autonomous(name = Red3Tips3Auto.NAME, group = "Auto")
 public final class Red3Tips3Auto extends CommandOpMode {
     public static final String NAME = "Red3Tips3.0";
+    private static final long VOLLEY_MS = 1000;
     private final Red3Tips_3_0 route = new Red3Tips_3_0();
     private final ElapsedTime clock = new ElapsedTime();
     private Follower follower;
@@ -44,8 +46,11 @@ public final class Red3Tips3Auto extends CommandOpMode {
     private String lastTimeout;
     private String step;
 
+    private AutonomousLightsCommand autoLights;
+
     @Override
     public void initialize() {
+        autoLights = new AutonomousLightsCommand(new HiveLights(hardwareMap), this::getRuntime);
         Constants.foresightConfig.maxVelocityConstraint.set(ForesightConfig.Constraint.NONE);
         follower = Constants.create(hardwareMap);
         intake = new Intake(hardwareMap);
@@ -76,7 +81,7 @@ public final class Red3Tips3Auto extends CommandOpMode {
             if (isStopRequested()) return;
             clock.reset();
             routine = autoRoutine();
-            schedule(shooterCommand, turretAim, routine);
+            schedule(autoLights, shooterCommand, turretAim, routine);
             while (opModeIsActive() && routine.isScheduled()) {
                 follower.update();
                 run();
@@ -85,6 +90,7 @@ public final class Red3Tips3Auto extends CommandOpMode {
                 telemetry.update();
             }
         } finally {
+            if (autoLights != null) autoLights.cancel();
             if (routine != null) routine.cancel();
             if (shooterCommand != null) shooterCommand.cancel();
             if (turretAim != null) turretAim.cancel();
@@ -92,8 +98,6 @@ public final class Red3Tips3Auto extends CommandOpMode {
             if (gate != null) gate.setOpen(false);
             if (shooter != null) shooter.stop();
             if (follower != null) {
-                Pose2D field = fieldPose(follower.pose());
-                if (routine != null && field != null) AutoEndPose.record(NAME, field);
                 follower.stop();
                 follower.drivetrain.stop();
             }
@@ -339,7 +343,7 @@ public final class Red3Tips3Auto extends CommandOpMode {
                     intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.AUTO_FIRE_FEED_MOTOR_POWER);
                     feedStarted = now;
                 }
-                if (feedStarted >= 0 && now - feedStarted >= Red3Tips2Auto.VOLLEY_MS / 1000.0) {
+                if (feedStarted >= 0 && now - feedStarted >= VOLLEY_MS / 1000.0) {
                     stopFeed();
                     volleys++;
                     begin(Stage.values()[stage.ordinal() + 1]);

@@ -12,8 +12,8 @@ import com.pedropathing.paths.Path;
  * deeper than exported, y 134.4926 instead of 132.5241, so the intake presses further into the
  * FLOWER (the scoop was down but the balls did not come). The Far flower shot spot (end of 04, start
  * of 05) is 10 cm (3.937 in) toward the red alliance wall, x 36.9136 instead of 40.8506. The class is renamed, because {@code Paths} clashes
- * with the Pedro import, and {@link #start} is public for the auto. 01 is the same as {@link Red3Tips_1_0}; 02, 04 and 06 have
- * their own shot spots (farther up the field than the three-tip's). 05 picks up the near (Side)
+ * with the Pedro import, and {@link #start} is public for the auto. 01 collects from the Garden; 02, 04 and 06 have
+ * their own far shot spots. 05 picks up the near (Side)
  * FLOWER and 06 carries it back to a FAR shot spot, despite the exported names.
  */
 public final class Red2Tips_1_0 {

@@ -11,6 +11,7 @@ import org.firstinspires.ftc.teamcode.subsystems.localization.VisionLocalization
 import org.firstinspires.ftc.teamcode.subsystems.pinpoint.Pinpoint;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.vision.LimelightVision;
+import java.util.function.BooleanSupplier;
 
 /** Updates localization before the turret command consumes this loop's pose. */
 public final class VisionReadCommand extends CommandBase {
@@ -18,14 +19,33 @@ public final class VisionReadCommand extends CommandBase {
     private final Pinpoint pinpoint;
     private final Turret turret;
     private final VisionLocalization localization;
+    private final Runnable alignmentCompleted;
+    private final BooleanSupplier firing;
     private double estimatedTurretOffset;
+    private double lastPositionChangeCm;
+    private double lastHeadingChangeDegrees;
+    private double lastRequestTime = Double.NaN;
+    private double lastRequestLatencyMs = Double.NaN;
 
     public VisionReadCommand(LimelightVision vision, Pinpoint pinpoint, Turret turret,
                              VisionLocalization localization) {
+        this(vision, pinpoint, turret, localization, () -> { });
+    }
+
+    public VisionReadCommand(LimelightVision vision, Pinpoint pinpoint, Turret turret,
+                             VisionLocalization localization, Runnable alignmentCompleted) {
+        this(vision, pinpoint, turret, localization, alignmentCompleted, () -> false);
+    }
+
+    public VisionReadCommand(LimelightVision vision, Pinpoint pinpoint, Turret turret,
+                             VisionLocalization localization, Runnable alignmentCompleted,
+                             BooleanSupplier firing) {
         this.vision = vision;
         this.pinpoint = pinpoint;
         this.turret = turret;
         this.localization = localization;
+        this.alignmentCompleted = alignmentCompleted;
+        this.firing = firing;
         addRequirements(vision, localization, pinpoint);
     }
 
@@ -37,12 +57,30 @@ public final class VisionReadCommand extends CommandBase {
         estimatedTurretOffset = turret.getEstimatedOffsetDegrees(now);
         double trackingError = Math.abs(turret.getOffsetDegrees() - estimatedTurretOffset);
         LimelightVision.Frame frame = vision.getNewFrame();
+        if (frame == null) frame = vision.getLatestQualifiedFrame();
         VisionLocalization.FieldAlignment alignment = localization.update(now, pinpoint.getRawOdometry(),
-                pinpoint.getPose(), -estimatedTurretOffset, trackingError, frame);
+                pinpoint.getPose(), -estimatedTurretOffset, trackingError, frame,
+                pinpoint.getSpeedMetersPerSecond(), pinpoint.getTurnDegreesPerSecond(), firing.getAsBoolean());
+        if (!localization.hasPendingButtonAlignment() && !localization.wasButtonAlignmentApplied()) {
+            lastRequestTime = Double.NaN;
+        }
         if (alignment != null) {
             // Rewrite the Pinpoint itself, so its own pose is the corrected one from now on.
+            int before = pinpoint.getRewriteCount();
+            Pose2D previous = pinpoint.getPose();
             pinpoint.rewritePose(alignment.rotation, alignment.translation);
-            localization.onOdometryRewritten();
+            if (pinpoint.getRewriteCount() > before) {
+                Pose2D current = pinpoint.getPose();
+                lastPositionChangeCm = Math.hypot(current.getX(DistanceUnit.CM) - previous.getX(DistanceUnit.CM),
+                        current.getY(DistanceUnit.CM) - previous.getY(DistanceUnit.CM));
+                lastHeadingChangeDegrees = alignment.rotation.getDegrees();
+                if (localization.wasButtonAlignmentApplied() && Double.isFinite(lastRequestTime)) {
+                    lastRequestLatencyMs = (System.nanoTime() / 1e9 - lastRequestTime) * 1000;
+                    lastRequestTime = Double.NaN;
+                }
+                localization.onOdometryRewritten(alignment);
+                alignmentCompleted.run();
+            }
         }
     }
 
@@ -57,11 +95,22 @@ public final class VisionReadCommand extends CommandBase {
     }
 
     /**
-     * Makes the next valid Limelight frame overwrite Pinpoint X/Y without the usual confirmation, then
-     * corrects the heading from frames taken while the robot and turret are still.
+     * Directly overwrites the full chassis pose from the latest qualified frame, or waits for one.
+     * Does not block firing or collect a separate heading batch.
      */
     public void forceVisionAlignment() {
-        localization.requestForcedAlignment(System.nanoTime() / 1e9);
+        lastRequestTime = System.nanoTime() / 1e9;
+        localization.requestForcedAlignment(lastRequestTime);
+    }
+
+    public void requestShotAlignment() {
+        lastRequestTime = System.nanoTime() / 1e9;
+        localization.requestShotAlignment(lastRequestTime);
+    }
+
+    public void cancelShotAlignment() {
+        lastRequestTime = Double.NaN;
+        localization.cancelShotAlignment();
     }
 
     public void addTelemetry(Telemetry telemetry) {
@@ -73,7 +122,15 @@ public final class VisionReadCommand extends CommandBase {
                 vision.getExpectedPipeline(), vision.getStatus());
         telemetry.addData("Vision localization", localization.getStatus());
         telemetry.addData("Forced alignment (circle / B)", localization.getForcedAlignmentStatus());
+        telemetry.addData("RT vision alignment", localization.getShotAlignmentStatus());
+        telemetry.addData("Pinpoint speed / turn", "%.1f cm/s / %.1f deg/s",
+                pinpoint.getSpeedMetersPerSecond() * 100, pinpoint.getTurnDegreesPerSecond());
         telemetry.addData("Pinpoint rewrites by vision", pinpoint.getRewriteCount());
+        telemetry.addData("Last correction X/Y / heading", "%.1f cm / %+.1f deg",
+                lastPositionChangeCm, lastHeadingChangeDegrees);
+        if (Double.isFinite(lastRequestLatencyMs)) {
+            telemetry.addData("Button -> position correction", "%.0f ms", lastRequestLatencyMs);
+        }
         telemetry.addData("Aim pose source", getAimPoseStatus());
         telemetry.addData("Camera turret estimate / command", "%.1f° / %.1f°",
                 estimatedTurretOffset, turret.getOffsetDegrees());

@@ -45,6 +45,7 @@ public class LimelightVision extends SubsystemBase {
     private double lastTimestamp = Double.NaN;
     private Frame frame;
     private Frame lastRawFrame;
+    private Frame lastQualifiedFrame;
     private String status = "Waiting for frame";
 
     public LimelightVision(HardwareMap hardwareMap, Alliance alliance) {
@@ -172,11 +173,23 @@ public class LimelightVision extends SubsystemBase {
             status = "Invalid target distance"; return;
         }
         frame = rawFrame;
+        lastQualifiedFrame = rawFrame;
         status = "New MT1 frame";
     }
 
     /** Returns only a new frame from the most recent periodic call, otherwise null. */
     public Frame getNewFrame() { return frame; }
+
+    /** A still-current qualified camera result; never a frame from before a newer invalid result. */
+    public Frame getLatestQualifiedFrame() {
+        Frame latest = lastQualifiedFrame;
+        if (latest == null || camera == null || !camera.isConnected()) return null;
+        LLResult current = camera.getLatestResult();
+        if (current == null || !current.isValid() || current.getPipelineIndex() != getExpectedPipeline()
+                || current.getTimestamp() != latest.cameraTimestamp) return null;
+        long age = System.nanoTime() - latest.approximateCaptureNanos;
+        return age >= 0 && age <= TimeUnit.MILLISECONDS.toNanos(VisionConstants.maxFrameAgeMs) ? latest : null;
+    }
 
     /** Returns the last fresh MT1 pose before application-specific HIVE checks. */
     public Frame getLastRawFrame() { return lastRawFrame; }
@@ -193,5 +206,6 @@ public class LimelightVision extends SubsystemBase {
         }
         frame = null;
         lastRawFrame = null;
+        lastQualifiedFrame = null;
     }
 }

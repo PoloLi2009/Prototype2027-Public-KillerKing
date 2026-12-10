@@ -3,6 +3,8 @@ package org.firstinspires.ftc.teamcode.opmodes.autos;
 import com.arcrobotics.ftclib.command.Command;
 import com.arcrobotics.ftclib.command.CommandBase;
 import com.arcrobotics.ftclib.command.CommandOpMode;
+import org.firstinspires.ftc.teamcode.commands.AutonomousLightsCommand;
+import org.firstinspires.ftc.teamcode.subsystems.hivelights.HiveLights;
 import com.arcrobotics.ftclib.command.CommandScheduler;
 import com.arcrobotics.ftclib.command.InstantCommand;
 import com.arcrobotics.ftclib.command.ParallelDeadlineGroup;
@@ -160,8 +162,11 @@ public class Blue2TipsAuto extends CommandOpMode {
     private double preFeedStartMs = -1;   // clock ms when the current volley's pre-feed started
     private final ElapsedTime clock = new ElapsedTime();
 
+    private AutonomousLightsCommand autoLights;
+
     @Override
     public void initialize() {
+        autoLights = new AutonomousLightsCommand(new HiveLights(hardwareMap), this::getRuntime);
         // The Foresight config is static and outlives OpModes; make sure no speed cap is left from a
         // run that was cut inside a slow FLOWER approach (Pedro reverts it on follow() / stop()).
         Constants.foresightConfig.maxVelocityConstraint.set(ForesightConfig.Constraint.NONE);
@@ -206,11 +211,12 @@ public class Blue2TipsAuto extends CommandOpMode {
             // Set, not toggled: TurretAimCommand's default changed to on, and a toggle then turned it off.
             turretAim.setAimEnabled(true);
             routine = autoRoutine();
-            schedule(shooterCommand, turretAim, routine);
+            schedule(autoLights, shooterCommand, turretAim, routine);
             while (opModeIsActive() && routine.isScheduled()) {
                 run();
             }
         } finally {
+            if (autoLights != null) autoLights.cancel();
             cancelCommands();
             if (intake != null) intake.stop();
             if (gate != null) gate.setOpen(false);
