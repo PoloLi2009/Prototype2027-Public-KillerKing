@@ -3,16 +3,18 @@ package org.firstinspires.ftc.teamcode.opmodes.autos;
 import com.arcrobotics.ftclib.command.Command;
 import com.arcrobotics.ftclib.command.CommandBase;
 import com.arcrobotics.ftclib.command.CommandOpMode;
-import org.firstinspires.ftc.teamcode.commands.AutonomousLightsCommand;
 import org.firstinspires.ftc.teamcode.subsystems.hivelights.HiveLights;
 import com.pedropathing.algorithm.ForesightConfig;
 import com.pedropathing.api.Paths;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
-import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
+import org.firstinspires.ftc.teamcode.subsystems.pinpoint.AutoEndPose;
+import org.firstinspires.ftc.teamcode.subsystems.pinpoint.PinpointConstants;
+import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
+import static org.firstinspires.ftc.teamcode.opmodes.autos.ThreeTipsAutoConstants.*;
 import com.qualcomm.robotcore.util.RobotLog;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
@@ -28,12 +30,20 @@ import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 
-@Disabled
-@Autonomous(name = Red3Tips3Auto.NAME, group = "Auto")
-public final class Red3Tips3Auto extends CommandOpMode {
-    public static final String NAME = "Red3Tips3.0";
-    private static final long VOLLEY_MS = 1000;
-    private final Red3Tips_3_0 route = new Red3Tips_3_0();
+/** Shared red/blue 3.0 behavior. Coordinates and alliance targets are selected by the entry point. */
+public abstract class ThreeTipsAuto extends CommandOpMode {
+    private final boolean blue;
+    private final String name;
+    private final ThreeTipsRoute route;
+    private AutoEndPose.Run poseHandoff;
+    private GoBildaPinpointDriver pinpoint;
+
+    protected ThreeTipsAuto(boolean blue, String name) {
+        this.blue = blue;
+        this.name = name;
+        route = new ThreeTipsRoute(blue);
+    }
+
     private final ElapsedTime clock = new ElapsedTime();
     private Follower follower;
     private Intake intake;
@@ -46,25 +56,26 @@ public final class Red3Tips3Auto extends CommandOpMode {
     private String lastTimeout;
     private String step;
 
-    private AutonomousLightsCommand autoLights;
 
     @Override
     public void initialize() {
-        autoLights = new AutonomousLightsCommand(new HiveLights(hardwareMap), this::getRuntime);
+        new HiveLights(hardwareMap); // Keep both automatic-period lamps off.
         Constants.foresightConfig.maxVelocityConstraint.set(ForesightConfig.Constraint.NONE);
         follower = Constants.create(hardwareMap);
+        pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, PinpointConstants.DEVICE_NAME);
         intake = new Intake(hardwareMap);
         gate = new Gate(hardwareMap);
         flowerScoop = new FlowerScoop(hardwareMap);
         shooter = new Shooter(hardwareMap);
         turret = new Turret(hardwareMap);
-        turretAim = new TurretAimCommand(() -> fieldPose(follower.pose()), () -> false, turret);
+        turretAim = new TurretAimCommand(() -> fieldPose(follower.pose()), () -> blue, turret);
         shooterCommand = new ShooterCommand(shooter, this::getRuntime, turretAim::getTargetDistanceCm);
         follower.setPose(route.start);
     }
 
     @Override
     public void runOpMode() throws InterruptedException {
+        poseHandoff = AutoEndPose.begin(blue ? Alliance.BLUE : Alliance.RED, name);
         reset();
         Command routine = null;
         try {
@@ -75,22 +86,23 @@ public final class Red3Tips3Auto extends CommandOpMode {
                 return;
             }
             initialize();
-            telemetry.addLine("Red 3.0 | (54.37, 9.44), intake facing 270 degrees");
+            telemetry.addData(name, "Start (%.2f, %.2f) in, %.0f deg", route.start.x(), route.start.y(), Math.IEEEremainder(Math.toDegrees(route.start.heading()), 360));
             telemetry.update();
             waitForStart();
             if (isStopRequested()) return;
             clock.reset();
             routine = autoRoutine();
-            schedule(autoLights, shooterCommand, turretAim, routine);
+            schedule(shooterCommand, turretAim, routine);
             while (opModeIsActive() && routine.isScheduled()) {
                 follower.update();
+                poseHandoff.observe(follower.pose(), pinpoint.getDeviceStatus());
                 run();
-                telemetry.addData("3.0", "%s | %.2f s", step, clock.seconds());
+                telemetry.addData(name, "%s | %.2f s", step, clock.seconds());
                 if (lastTimeout != null) telemetry.addData("Stopped", lastTimeout);
                 telemetry.update();
             }
         } finally {
-            if (autoLights != null) autoLights.cancel();
+            poseHandoff.finish();
             if (routine != null) routine.cancel();
             if (shooterCommand != null) shooterCommand.cancel();
             if (turretAim != null) turretAim.cancel();
@@ -123,7 +135,7 @@ public final class Red3Tips3Auto extends CommandOpMode {
     }
 
     private enum Stage {
-        PRELOAD, GARDEN, BACK_OFF, RETURN, GARDEN_SHOT, FAR_FLOWER, FAR_SHOT,
+        PRELOAD, GARDEN, BACK_OFF, RETURN, GARDEN_SHOT, FAR_SCOOP_CLEARANCE, FAR_SCOOP_LOWER, FAR_FLOWER, FAR_SHOT,
         PARTNER, PARTNER_SHOT, SIDE_FLOWER, SIDE_SHOT, LINE_UP, PUSH, DONE, FAILED
     }
 
@@ -158,18 +170,18 @@ public final class Red3Tips3Auto extends CommandOpMode {
             exitOrigin = retreatTarget = null;
             retreatTried = false;
             rpmSince = contactSince = gateOpened = feedStarted = -1;
-            RobotLog.ii(NAME, "%.2f s %s", entered, step);
+            RobotLog.ii(name, "%.2f s %s", entered, step);
             Pose p = follower.pose();
             switch (next) {
                 case PRELOAD:
                     travelHeight();
-                    shooter.setTargetRpm(Red2TipsAuto.PRELOAD_SHOT_RPM);
+                    shooter.setTargetRpm(PRELOAD_SHOT_RPM);
                     goal = route.start;
                     prefeed();
                     break;
                 case GARDEN:
                     travelHeight();
-                    shooter.setTargetRpm(Red2TipsAuto.GARDEN_SHOT_RPM);
+                    shooter.setTargetRpm(GARDEN_SHOT_RPM);
                     follow(route.gardenPickup());
                     break;
                 case BACK_OFF:
@@ -184,9 +196,18 @@ public final class Red3Tips3Auto extends CommandOpMode {
                     travelHeight();
                     follow(route.gardenToShot(p));
                     break;
-                case FAR_FLOWER:
-                    shooter.setTargetRpm(Red2TipsAuto.FAR_FLOWER_SHOT_RPM);
+                case FAR_SCOOP_CLEARANCE:
+                    stopFeed();
+                    flowerScoop.raise();
+                    shooter.setTargetRpm(FAR_FLOWER_SHOT_RPM);
+                    follow(route.farScoopClearance(p));
+                    break;
+                case FAR_SCOOP_LOWER:
+                    follower.stop();
+                    follower.drivetrain.stop();
                     flowerScoop.lower();
+                    break;
+                case FAR_FLOWER:
                     follow(route.farPickup(p));
                     break;
                 case FAR_SHOT:
@@ -197,7 +218,7 @@ public final class Red3Tips3Auto extends CommandOpMode {
                 case PARTNER:
                     flowerContact = null;
                     travelHeight();
-                    shooter.setTargetRpm(Red2TipsAuto.NEAR_FLOWER_SHOT_RPM);
+                    shooter.setTargetRpm(NEAR_FLOWER_SHOT_RPM);
                     follow(route.partnerPickup(p));
                     break;
                 case PARTNER_SHOT:
@@ -292,6 +313,13 @@ public final class Red3Tips3Auto extends CommandOpMode {
                 case SIDE_FLOWER:
                     collect(now, p, off);
                     break;
+                case FAR_SCOOP_CLEARANCE:
+                    if (off <= 0.50 && angleError(p, goal) <= 5 && now - stillSince >= 0.10) begin(Stage.FAR_SCOOP_LOWER);
+                    else if (now - entered > FAR_SCOOP_BACKOFF_TIMEOUT_SECONDS) fail("Far flower scoop clearance blocked");
+                    break;
+                case FAR_SCOOP_LOWER:
+                    if (now - entered >= FAR_SCOOP_LOWER_SECONDS) begin(Stage.FAR_FLOWER);
+                    break;
                 case BACK_OFF:
                     if (off <= 0.30) begin(Stage.RETURN);
                     else if (now - entered > 0.85) fail("Garden back-off blocked");
@@ -304,7 +332,7 @@ public final class Red3Tips3Auto extends CommandOpMode {
                     if (Math.abs(p.x() - route.square.x()) > 1.5 || angleError(p, goal) > 6) {
                         fail("push lost alignment");
                     } else if (off <= 0.65 && angleError(p, goal) <= 3) {
-                        RobotLog.ii(NAME, "Park endpoint verified, %d commanded volleys at %.2f s", volleys, now);
+                        RobotLog.ii(name, "Park endpoint verified, %d commanded volleys at %.2f s", volleys, now);
                         begin(Stage.DONE);
                     } else if (now - entered > 2.8) fail("push blocked");
                     break;
@@ -314,6 +342,7 @@ public final class Red3Tips3Auto extends CommandOpMode {
 
         private void collect(double now, Pose p, double off) {
             boolean flower = stage == Stage.FAR_FLOWER || stage == Stage.SIDE_FLOWER;
+            Pose canonical = route.asRed(p), canonicalGoal = route.asRed(goal);
             if (!pickupHeight && off <= (flower ? 18 : 13)) {
                 intake.setLiftPosition(IntakeConstants.LIFT_POSITION);
                 pickupHeight = true;
@@ -321,8 +350,8 @@ public final class Red3Tips3Auto extends CommandOpMode {
             }
             boolean atPickup = off <= (flower ? 5.0 : 0.35);
             if (now - stillSince >= 0.17 && angleError(p, goal) <= 8) {
-                if (stage == Stage.FAR_FLOWER) atPickup |= Math.abs(p.x() - goal.x()) < 2 && p.y() >= 123.0 && off <= 13;
-                else if (stage == Stage.SIDE_FLOWER) atPickup |= Math.abs(p.y() - goal.y()) < 2 && p.x() <= 18 && off <= 10;
+                if (stage == Stage.FAR_FLOWER) atPickup |= Math.abs(canonical.x() - canonicalGoal.x()) < 2 && canonical.y() >= 123.0 && off <= 13;
+                else if (stage == Stage.SIDE_FLOWER) atPickup |= Math.abs(canonical.y() - canonicalGoal.y()) < 2 && canonical.x() <= 18 && off <= 10;
                 else atPickup |= off <= (stage == Stage.RETURN ? 0.35 : 2.5);
             }
             if (!atPickup) contactSince = -1;
@@ -352,7 +381,7 @@ public final class Red3Tips3Auto extends CommandOpMode {
             }
             if (handleBlockedExit(now, p)) return;
             if (off < 40) prefeed();
-            boolean rpmReady = Math.abs(shooter.getTargetRpm() - shooter.getFilteredRpm()) <= Red2TipsAuto.RPM_TOLERANCE;
+            boolean rpmReady = Math.abs(shooter.getTargetRpm() - shooter.getFilteredRpm()) <= RPM_TOLERANCE;
             if (!rpmReady) rpmSince = -1;
             else if (rpmSince < 0) rpmSince = now;
             boolean aimed = !turretAim.isInDeadZone() && Double.isFinite(turretAim.getTargetDistanceCm())
@@ -361,7 +390,7 @@ public final class Red3Tips3Auto extends CommandOpMode {
             boolean ready = off <= 1.25 && angleError(p, goal) <= 5 && now - stillSince >= 0.10
                     && rpmSince >= 0 && now - rpmSince >= 0.10 && aimed && clear;
             if (ready && prefeedSince >= 0 && now - prefeedSince >= 1) {
-                RobotLog.ii(NAME, "%s gate open at %.2f s, %.2f in off, %.1f cm, %.0f RPM", step, now, off,
+                RobotLog.ii(name, "%s gate open at %.2f s, %.2f in off, %.1f cm, %.0f RPM", step, now, off,
                         turretAim.getTargetDistanceCm(), shooter.getFilteredRpm());
                 intake.stop();
                 gate.setOpen(true);
@@ -397,7 +426,7 @@ public final class Red3Tips3Auto extends CommandOpMode {
                 retreatTarget = new Pose(p.x() - 4 * Math.cos(p.heading()), p.y() - 4 * Math.sin(p.heading()), p.heading());
                 // Keep the shooting goal unchanged while temporarily following the retreat.
                 follower.follow(Paths.line(p, retreatTarget).constant(retreatTarget));
-                RobotLog.ww(NAME, "%s blocked on exit; backing off 4 in at %.2f s", step, now);
+                RobotLog.ww(name, "%s blocked on exit; backing off 4 in at %.2f s", step, now);
                 return true;
             }
             return false;
@@ -405,7 +434,7 @@ public final class Red3Tips3Auto extends CommandOpMode {
 
         private void fail(String reason) {
             lastTimeout = step + " / " + reason;
-            RobotLog.ww(NAME, "%.2f s %s, %d completed volleys", clock.seconds(), lastTimeout, volleys);
+            RobotLog.ww(name, "%.2f s %s, %d completed volleys", clock.seconds(), lastTimeout, volleys);
             stopFeed();
             begin(Stage.FAILED);
         }

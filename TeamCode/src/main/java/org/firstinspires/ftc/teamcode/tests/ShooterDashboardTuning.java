@@ -32,7 +32,7 @@ public final class ShooterDashboardTuning extends CommandOpMode {
         new Turret(hardwareMap); // Center the launcher; aim by positioning the robot for this bench test.
         shooterCommand = new ShooterDashboardCommand(shooter, this::getRuntime);
         feedCommand = new FeedCommand(intake, gate, gamepad1, this::getRuntime,
-                () -> false, () -> { });
+                () -> false);
         new Trigger(() -> isStarted() && gamepad1.a).whenActive(shooter::toggleFlywheel);
         telemetry.addLine("Dashboard: http://192.168.43.1:8080/dash");
         telemetry.addLine("配置 ShooterDashboardConstants：P / I / D / F / TARGET_RPM");

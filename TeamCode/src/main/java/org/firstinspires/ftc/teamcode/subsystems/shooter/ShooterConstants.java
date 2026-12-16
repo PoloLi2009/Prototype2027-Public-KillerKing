@@ -23,14 +23,15 @@ public final class ShooterConstants {
     // time constant 1.12 s; KF 0.000174 fits 3275-3600 RPM at 13.3 V. KF 0.00018 is the same at about
     // 12.8 V, a usual match battery: without voltage compensation the whole volley moves with the
     // battery, in the volley simulation about +15 RPM at 13.3 V and -19 RPM at 12.2 V (trim with the
-    // D-pad). KP 0.0014: the tuner's best dip recovery; 0.002 and up push balls 2-4 above ball 1.
+    // D-pad). The earlier simulated-dip recommendation was KP 0.0014; the adopted real-shot value is below.
     // KI 0: any KI winds up on every ball's dip, so each ball of a volley comes out higher than the one
     // before (simulation: KI 0.0003 / 0.0007 put ball 4 15 / 30 RPM above ball 1). KD 0: it only
     // amplifies the +/-18 RPM encoder noise.
-    public static final double KP = 0.0014;
+    // Adopted from the real-shot tuner recommendation.
+    public static final double KP = 0.00175;
     public static final double KI = 0.0;
     public static final double KD = 0.0;
-    public static final double KF = 0.00018;
+    public static final double KF = 0.000180;
     public static final double MANUAL_POWER_STEP = 0.01;
     public static final double INITIAL_MANUAL_POWER = KF * INITIAL_RPM;
     public static final double MIN_POWER = -0.1;
@@ -43,6 +44,7 @@ public final class ShooterConstants {
 
     // Measured-speed status for telemetry; it does not gate TeleOp feeding.
     public static final double FEED_START_RPM = 70;
+    public static final double DASHBOARD_PERIOD_SECONDS = 0.05;
 
     // Shot log (diagnostics only, does not change the control): a ball is counted when the filtered RPM
     // falls SHOT_DROP_RPM below its highest value of the last SHOT_WINDOW_SECONDS while under the target
@@ -57,7 +59,7 @@ public final class ShooterConstants {
     public static final int SHOTS_SHOWN = 6;
 
     // Distance to the target Hive (cm) and flywheel target RPM, 90 RPM below the 2026-11-28 measurements with the plain PIDF
-    // above (KP 0.0014 / KI 0 / KD 0 / KF 0.00018). Must be sorted by distance; outside 95-130 cm the
+    // at calibration (KP 0.0014 / KI 0 / KD 0 / KF 0.00018). Must be sorted by distance; outside 95-130 cm the
     // end points are used. 123.8 cm needs 60 RPM more than 125 cm, as measured; re-check those two.
     // (2026-11-27, KP 0.0014 / KI 0.0007 / KF 0.000174: 104 / 3275, 118.4 / 3350, 138.4 / 3400,
     // 170 / 3600. Before, under KP 0.001 / KD 0.0001 / KF 0.0002: 109.4 / 3177, 125.2 / 3277, 143.0 / 3427.)

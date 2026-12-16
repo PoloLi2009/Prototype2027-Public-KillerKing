@@ -7,7 +7,7 @@ import com.pedropathing.paths.Path;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 /** Red-side prototype. Pedro inches, intake forward. The alliance wall is x=0. */
-public final class Red3Tips_3_0 {
+public final class ReferenceRedRoute {
     private static final PoseFactory P = PoseFactory.degrees();
     private final Red2Tips_1_0 twoTip = new Red2Tips_1_0();
     public final Pose start = twoTip.start;

@@ -54,17 +54,6 @@ public final class HiveLights extends SubsystemBase {
         setBoth(on ? HiveLightsConstants.ORANGE_POSITION : HiveLightsConstants.OFF_POSITION);
     }
 
-    public void showAutonomous(double elapsedSeconds) {
-        if (!Double.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
-            turnOff();
-            return;
-        }
-        double step = HiveLightsConstants.AUTO_COLOR_STEP_SECONDS;
-        int color = (int) ((elapsedSeconds / step) % HiveLightsConstants.AUTO_COLORS.length);
-        boolean on = elapsedSeconds % step < HiveLightsConstants.AUTO_COLOR_ON_SECONDS;
-        setBoth(on ? HiveLightsConstants.AUTO_COLORS[color] : HiveLightsConstants.OFF_POSITION);
-    }
-
     public void turnOff() {
         alignmentFlashUntilNanos = 0;
         setBoth(HiveLightsConstants.OFF_POSITION);

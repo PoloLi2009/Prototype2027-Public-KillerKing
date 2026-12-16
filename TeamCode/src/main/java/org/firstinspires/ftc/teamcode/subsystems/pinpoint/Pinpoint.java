@@ -3,7 +3,6 @@ package org.firstinspires.ftc.teamcode.subsystems.pinpoint;
 import com.arcrobotics.ftclib.command.SubsystemBase;
 import com.arcrobotics.ftclib.geometry.Pose2d;
 import com.arcrobotics.ftclib.geometry.Rotation2d;
-import com.arcrobotics.ftclib.geometry.Translation2d;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.RobotLog;
@@ -101,23 +100,16 @@ public final class                Pinpoint extends SubsystemBase {
         pose = measuredPose;
     }
 
-    /**
-     * Rewrites the Pinpoint device with the current pose corrected by a vision alignment: the current
-     * position is rotated by {@code rotation} and shifted by {@code offset}, the heading is turned by
-     * {@code rotation}. From then on the device itself reports the corrected pose, so there is no
-     * separate field offset. Callers must drop pose history from before the rewrite.
-     */
-    public void rewritePose(Rotation2d rotation, Translation2d offset) {
-        if (driver == null || rawOdometry == null) {
-            return;
-        }
-        Translation2d position = rawOdometry.getTranslation().rotateBy(rotation).plus(offset);
-        Pose2D corrected = new Pose2D(DistanceUnit.METER, position.getX(), position.getY(),
-                AngleUnit.RADIANS, rawOdometry.getRotation().plus(rotation).getRadians());
+    /** Apply a full, already transported chassis pose from the imported vision pipeline. */
+    public boolean applyVisionPose(Pose2D corrected) {
+        if (driver == null || rawOdometry == null || corrected == null
+                || !Double.isFinite(corrected.getX(DistanceUnit.METER))
+                || !Double.isFinite(corrected.getY(DistanceUnit.METER))
+                || !Double.isFinite(corrected.getHeading(AngleUnit.RADIANS))) return false;
         driver.setPosition(corrected);
         rewrites++;
-        // This loop's bulk read still holds the old pose; use the written one until the next read.
         updatePose(corrected);
+        return true;
     }
 
     /** How many times vision has rewritten the Pinpoint pose since this OpMode started. */

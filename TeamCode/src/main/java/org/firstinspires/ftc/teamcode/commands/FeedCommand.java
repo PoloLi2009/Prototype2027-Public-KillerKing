@@ -17,20 +17,18 @@ public final class FeedCommand extends CommandBase {
     private final Gamepad gamepad;
     private final DoubleSupplier runtime;
     private final BooleanSupplier shotLocked;
-    private final Runnable cancelVisionRequest;
     private double gateOpenedAt;
     private boolean waitForRtRelease;
     private boolean wasFiring;
     private boolean wasIntaking;
 
     public FeedCommand(Intake intake, Gate gate, Gamepad gamepad, DoubleSupplier runtime,
-                       BooleanSupplier shotLocked, Runnable cancelVisionRequest) {
+                       BooleanSupplier shotLocked) {
         this.intake = intake;
         this.gate = gate;
         this.gamepad = gamepad;
         this.runtime = runtime;
         this.shotLocked = shotLocked;
-        this.cancelVisionRequest = cancelVisionRequest;
         addRequirements(intake, gate);
     }
 
@@ -59,7 +57,6 @@ public final class FeedCommand extends CommandBase {
         } else if ((locked && gate.isOpen()) || (!firing && intaking && (!wasIntaking || wasFiring))) {
             gate.setOpen(false);
         }
-        if (!firing && wasFiring) cancelVisionRequest.run();
 
         int direction = 0;
         double intakePower = IntakeConstants.INTAKE_MOTOR_POWER;
@@ -81,7 +78,6 @@ public final class FeedCommand extends CommandBase {
 
     @Override
     public void end(boolean interrupted) {
-        cancelVisionRequest.run();
         intake.stop();
     }
 }

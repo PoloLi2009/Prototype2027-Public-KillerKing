@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Host checks for real software PIDF and autotuner selection; never connects to a robot."""
+import os, subprocess, tempfile, zipfile
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+CACHE = Path.home()/'.gradle/caches/modules-2/files-2.1'
+JAVA = Path(os.environ.get('JAVA_HOME', '/Library/Java/JavaVirtualMachines/jdk-17.jdk/Contents/Home'))/'bin'
+MOCKS = {
+'HardwareMap.java': '''package com.qualcomm.robotcore.hardware;
+import java.util.*;
+public class HardwareMap {
+ private final Map<String,Object> devices;
+ public HardwareMap(Map<String,Object> devices){this.devices=devices;}
+ public <T>T get(Class<? extends T> type,String name){return type.cast(devices.get(name));}
+ public <T>List<T> getAll(Class<? extends T> type){List<T> result=new ArrayList<>();for(Object d:devices.values())if(type.isInstance(d))result.add(type.cast(d));return result;}
+}''',
+'RobotLog.java': '''package com.qualcomm.robotcore.util;
+public class RobotLog {public static void ii(String t,String f,Object...a){}public static void ww(String t,String f,Object...a){}public static void ee(String t,String f,Object...a){}}
+''',
+'FtcDashboard.java': '''package com.acmerobotics.dashboard;
+import java.util.*;import com.acmerobotics.dashboard.telemetry.TelemetryPacket;import org.firstinspires.ftc.robotcore.external.Telemetry;
+public class FtcDashboard {
+ private static final FtcDashboard INSTANCE=new FtcDashboard();public static final List<TelemetryPacket> packets=new ArrayList<>();
+ public static FtcDashboard getInstance(){return INSTANCE;}public Telemetry getTelemetry(){return null;}
+ public void sendTelemetryPacket(TelemetryPacket p){packets.add(p);}
+}'''
+}
+with tempfile.TemporaryDirectory(prefix='killerking-shooter-check-') as directory:
+    temp = Path(directory)
+    cp = [str(temp), str(ROOT/'TeamCode/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes')]
+    for group,artifact,version in [('org.ftclib.ftclib','core','2.1.1'),('org.firstinspires.ftc','RobotCore','12.0.0'),('org.firstinspires.ftc','Hardware','12.0.0'),('com.acmerobotics.dashboard','dashboard','0.5.1')]:
+        aar = next((CACHE/group/artifact/version).rglob('*.aar'))
+        jar = temp/(group+'-'+artifact+'.jar')
+        with zipfile.ZipFile(aar) as z: jar.write_bytes(z.read('classes.jar'))
+        cp.append(str(jar))
+    cp += [str(next((CACHE/'com.acmerobotics.dashboard/core/0.5.1').rglob('core-0.5.1.jar'))),str(Path(os.environ.get('ANDROID_HOME',str(Path.home()/'Library/Android/sdk')))/'platforms/android-34/android.jar')]
+    files=[]
+    for name,code in MOCKS.items():
+        path=temp/name;path.write_text(code);files.append(str(path))
+    files.append(str(Path(__file__).with_name('ShooterTuningCheck.java')))
+    cp=os.pathsep.join(cp)
+    subprocess.run([str(JAVA/'javac'),'-sourcepath',str(temp/'empty'),'-cp',cp,'-d',str(temp),*files],check=True)
+    subprocess.run([str(JAVA/'java'),'-cp',cp,'org.firstinspires.ftc.teamcode.tests.ShooterTuningCheck'],check=True)

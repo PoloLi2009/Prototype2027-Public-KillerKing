@@ -5,12 +5,15 @@ import com.pedropathing.api.Paths;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
+import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.hivelights.HiveLights;
+import org.firstinspires.ftc.teamcode.subsystems.pinpoint.AutoEndPose;
+import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
 
 /**
  * Park-only autonomous: does nothing else, waits START_DELAY_SECONDS after START, then drives one
@@ -24,17 +27,20 @@ public abstract class ParkOnlyAuto extends LinearOpMode {
     static final long BAD_POSE_ABORT_MS = 250;
 
     private final String name;
+    private final Alliance alliance;
     private final Pose start;
     private final Pose park;
 
-    protected ParkOnlyAuto(String name, Pose start, Pose park) {
+    protected ParkOnlyAuto(String name, Alliance alliance, Pose start, Pose park) {
         this.name = name;
+        this.alliance = alliance;
         this.start = start;
         this.park = park;
     }
 
     @Override
     public void runOpMode() {
+        AutoEndPose.Run poseHandoff = AutoEndPose.begin(alliance, name);
         if (Constants.foresightConfig == null) {
             telemetry.addLine("Pedro is not tuned for Killer King yet.");
             telemetry.update();
@@ -44,6 +50,8 @@ public abstract class ParkOnlyAuto extends LinearOpMode {
         // The Foresight config is static; clear a speed cap left by a cut FLOWER approach in another auto.
         Constants.foresightConfig.maxVelocityConstraint.set(ForesightConfig.Constraint.NONE);
         Follower follower = Constants.create(hardwareMap);
+        GoBildaPinpointDriver pinpoint = hardwareMap.get(GoBildaPinpointDriver.class,
+                Constants.localizerConfig.name.get());
         follower.setPose(start);
 
         while (opModeInInit()) {
@@ -66,9 +74,9 @@ public abstract class ParkOnlyAuto extends LinearOpMode {
         HiveLights lights = new HiveLights(hardwareMap);
         try {
             while (opModeIsActive()) {
-                lights.showAutonomous(clock.seconds());
                 follower.update();
                 Pose pose = follower.pose();
+                poseHandoff.observe(pose, pinpoint.getDeviceStatus());
                 boolean valid = poseValid(pose);
 
                 if (!started && clock.seconds() >= START_DELAY_SECONDS) {
@@ -117,6 +125,7 @@ public abstract class ParkOnlyAuto extends LinearOpMode {
                 telemetry.update();
             }
         } finally {
+            poseHandoff.finish();
             lights.turnOff();
             follower.stop();
             follower.drivetrain.stop();

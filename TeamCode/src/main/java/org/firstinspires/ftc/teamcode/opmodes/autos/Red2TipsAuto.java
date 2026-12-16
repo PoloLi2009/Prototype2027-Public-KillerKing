@@ -3,7 +3,6 @@ package org.firstinspires.ftc.teamcode.opmodes.autos;
 import com.arcrobotics.ftclib.command.Command;
 import com.arcrobotics.ftclib.command.CommandBase;
 import com.arcrobotics.ftclib.command.CommandOpMode;
-import org.firstinspires.ftc.teamcode.commands.AutonomousLightsCommand;
 import org.firstinspires.ftc.teamcode.subsystems.hivelights.HiveLights;
 import com.arcrobotics.ftclib.command.CommandScheduler;
 import com.arcrobotics.ftclib.command.InstantCommand;
@@ -18,16 +17,17 @@ import com.pedropathing.math.Vector2D;
 import com.pedropathing.paths.Path;
 import com.pedropathing.paths.curves.Curve;
 import com.pedropathing.paths.curves.bezier.BezierCurve;
+import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
-import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.commands.ShooterCommand;
 import org.firstinspires.ftc.teamcode.commands.TurretAimCommand;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.subsystems.pinpoint.AutoEndPose;
+import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
 import org.firstinspires.ftc.teamcode.subsystems.flowerscoop.FlowerScoop;
 import org.firstinspires.ftc.teamcode.subsystems.gate.Gate;
 import org.firstinspires.ftc.teamcode.subsystems.gate.GateConstants;
@@ -138,7 +138,6 @@ public class Red2TipsAuto extends CommandOpMode {
     static final long END_STALL_MS = 200;
 
     // TurretAimCommand works in the TeleOp Pinpoint frame (field center 72 in); Pedro's is 70.75 in.
-    static final double PEDRO_TO_TURRET_FRAME_INCHES = 72.0 - 70.75;
 
     private final Red2Tips_1_0 route = new Red2Tips_1_0();
     private Follower follower;
@@ -157,15 +156,17 @@ public class Red2TipsAuto extends CommandOpMode {
     private double preFeedStartMs = -1;   // clock ms when the current volley's pre-feed started
     private final ElapsedTime clock = new ElapsedTime();
 
-    private AutonomousLightsCommand autoLights;
+    private AutoEndPose.Run poseHandoff;
+    private GoBildaPinpointDriver pinpoint;
 
     @Override
     public void initialize() {
-        autoLights = new AutonomousLightsCommand(new HiveLights(hardwareMap), this::getRuntime);
+        new HiveLights(hardwareMap); // Keep both automatic-period lamps off.
         // The Foresight config is static and outlives OpModes; make sure no speed cap is left from a
         // run that was cut inside a slow FLOWER approach (Pedro reverts it on follow() / stop()).
         Constants.foresightConfig.maxVelocityConstraint.set(ForesightConfig.Constraint.NONE);
         follower = Constants.create(hardwareMap);
+        pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, Constants.localizerConfig.name.get());
         intake = new Intake(hardwareMap);
         gate = new Gate(hardwareMap);
         flowerScoop = new FlowerScoop(hardwareMap);   // raised at INIT, as in the TeleOp
@@ -179,6 +180,7 @@ public class Red2TipsAuto extends CommandOpMode {
 
     @Override
     public void runOpMode() throws InterruptedException {
+        poseHandoff = AutoEndPose.begin(Alliance.RED, "Red2Tips1.0");
         reset();
         try {
             if (Constants.foresightConfig == null) {
@@ -206,12 +208,12 @@ public class Red2TipsAuto extends CommandOpMode {
             // Set, not toggled: TurretAimCommand's default changed to on, and a toggle then turned it off.
             turretAim.setAimEnabled(true);
             routine = autoRoutine();
-            schedule(autoLights, shooterCommand, turretAim, routine);
+            schedule(shooterCommand, turretAim, routine);
             while (opModeIsActive() && routine.isScheduled()) {
                 run();
             }
         } finally {
-            if (autoLights != null) autoLights.cancel();
+            poseHandoff.finish();
             cancelCommands();
             if (intake != null) intake.stop();
             if (gate != null) gate.setOpen(false);
@@ -253,7 +255,9 @@ public class Red2TipsAuto extends CommandOpMode {
     @Override
     public void run() {
         follower.update();
-        if (!poseValid(follower.pose())) {
+        Pose pose = follower.pose();
+        poseHandoff.observe(pose, pinpoint.getDeviceStatus());
+        if (!poseValid(pose)) {
             // Cut motor power for this loop but keep the active path: follower.stop() would end it,
             // and followPath would then treat the glitch as arriving at the endpoint.
             follower.drivetrain.stop();
@@ -739,9 +743,7 @@ public class Red2TipsAuto extends CommandOpMode {
     private Pose2D turretPose() {
         Pose pose = follower.pose();
         if (!poseValid(pose)) return null;
-        return new Pose2D(DistanceUnit.INCH,
-                pose.x() + PEDRO_TO_TURRET_FRAME_INCHES, pose.y() + PEDRO_TO_TURRET_FRAME_INCHES,
-                AngleUnit.RADIANS, pose.heading());
+        return AutoEndPose.fromPedro(pose);
     }
 
     private static double distance(Pose a, Pose b) {
