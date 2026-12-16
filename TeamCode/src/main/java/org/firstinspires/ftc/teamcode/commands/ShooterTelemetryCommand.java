@@ -29,6 +29,8 @@ public final class ShooterTelemetryCommand extends CommandBase {
         packet.put("RPM", shooter.getFilteredRpm());
         packet.put("RawRPM", shooter.getLastRawRpm());
         packet.put("ErrorRPM", shooter.getTargetRpm() - shooter.getFilteredRpm());
+        packet.put(ShooterConstants.GRAPH_AXIS_MIN_KEY, ShooterConstants.GRAPH_AXIS_MIN_RPM);
+        packet.put(ShooterConstants.GRAPH_AXIS_MAX_KEY, ShooterConstants.GRAPH_AXIS_MAX_RPM);
         FtcDashboard.getInstance().sendTelemetryPacket(packet);
     }
 }

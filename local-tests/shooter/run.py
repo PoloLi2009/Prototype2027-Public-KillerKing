@@ -23,17 +23,19 @@ public class FtcDashboard {
  private static final FtcDashboard INSTANCE=new FtcDashboard();public static final List<TelemetryPacket> packets=new ArrayList<>();
  public static FtcDashboard getInstance(){return INSTANCE;}public Telemetry getTelemetry(){return null;}
  public void sendTelemetryPacket(TelemetryPacket p){packets.add(p);}
+ public static int configUpdates;public void updateConfig(){configUpdates++;}
 }'''
 }
 with tempfile.TemporaryDirectory(prefix='killerking-shooter-check-') as directory:
     temp = Path(directory)
     cp = [str(temp), str(ROOT/'TeamCode/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes')]
-    for group,artifact,version in [('org.ftclib.ftclib','core','2.1.1'),('org.firstinspires.ftc','RobotCore','12.0.0'),('org.firstinspires.ftc','Hardware','12.0.0'),('com.acmerobotics.dashboard','dashboard','0.5.1')]:
+    for group,artifact,version in [('org.ftclib.ftclib','core','2.1.1'),('org.firstinspires.ftc','RobotCore','12.0.0'),('org.firstinspires.ftc','Hardware','12.0.0'),('com.acmerobotics.slothboard','dashboard','0.3.2+0.6.0')]:
         aar = next((CACHE/group/artifact/version).rglob('*.aar'))
         jar = temp/(group+'-'+artifact+'.jar')
         with zipfile.ZipFile(aar) as z: jar.write_bytes(z.read('classes.jar'))
         cp.append(str(jar))
-    cp += [str(next((CACHE/'com.acmerobotics.dashboard/core/0.5.1').rglob('core-0.5.1.jar'))),str(Path(os.environ.get('ANDROID_HOME',str(Path.home()/'Library/Android/sdk')))/'platforms/android-34/android.jar')]
+    cp += [str(next((CACHE/'com.acmerobotics.slothboard/core/0.3.2+0.6.0').rglob('core-0.3.2+0.6.0.jar'))),str(Path(os.environ.get('ANDROID_HOME',str(Path.home()/'Library/Android/sdk')))/'platforms/android-34/android.jar')]
+    cp.append(str(max((CACHE/'com.google.code.gson/gson').rglob('gson-*[0-9].jar'))))
     files=[]
     for name,code in MOCKS.items():
         path=temp/name;path.write_text(code);files.append(str(path))

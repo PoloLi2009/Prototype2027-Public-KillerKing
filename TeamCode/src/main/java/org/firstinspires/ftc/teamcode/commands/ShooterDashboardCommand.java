@@ -25,15 +25,13 @@ public final class ShooterDashboardCommand extends CommandBase {
 
     @Override
     public void execute() {
-        configurationValid = shooter.setPidf(ShooterDashboardConstants.P, ShooterDashboardConstants.I,
-                ShooterDashboardConstants.D, ShooterDashboardConstants.F);
         double rpm = ShooterDashboardConstants.TARGET_RPM;
-        if (Double.isFinite(rpm) && rpm >= 0) {
+        boolean rpmValid = Double.isFinite(rpm) && rpm >= 0;
+        if (rpmValid) {
             shooter.setTargetRpm(rpm);
-        } else {
-            configurationValid = false;
         }
-        shooter.updateControl(runtime.getAsDouble(), Double.NaN);
+        shooter.updateControl(runtime.getAsDouble(), Double.NaN);   // reads P / I / D / F itself
+        configurationValid = rpmValid && shooter.areGainsValid();
     }
 
     public boolean isConfigurationValid() {

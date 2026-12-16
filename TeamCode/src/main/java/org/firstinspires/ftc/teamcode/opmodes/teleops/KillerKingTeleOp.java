@@ -283,7 +283,7 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         telemetry.addData("Intake / 通道 实际功率", "%.2f / %.2f", intake.getIntakePower(), intake.getFeedPower());
         telemetry.addData("球挡", gate.isOpen() ? "开" : "关");
         telemetry.addLine("手柄 2  ←/→ 选增益  ↑/↓ 调增益  A 切模式  LB/RB 调手动功率");
-        telemetry.addLine("手柄 2 X 切换固定 RPM / 距离插值");
+        telemetry.addLine("手柄 2 X 切换固定 RPM / 距离曲线");
     }
 
     private void updateLoopTime() {

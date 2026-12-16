@@ -60,13 +60,13 @@ import java.util.function.Supplier;
 @Autonomous(name = "Red2Tips1.0", group = "Auto")
 public class Red2TipsAuto extends CommandOpMode {
     // Flywheel target for each volley (robot center to target); tune each from test shots at its spot.
-    // The three far shots overshot at the TeleOp default 3375, so they take the TeleOp distance table
-    // (ShooterConstants.DISTANCE_RPM_POINTS, which holds 3177 below its first point, 109.4 cm) at their
-    // distance, rounded to the 25 RPM step.
+    // The three far shots overshot at the TeleOp default 3375, so they take the TeleOp distance table of
+    // that time (it held 3177 below its first point, 109.4 cm) at their distance, rounded to the 25 RPM
+    // step. The TeleOp now uses a parabola (ShooterConstants.DISTANCE_RPM_*); these values did not follow.
     // 00 preload shot low at 3225 RPM. Raise its target by 50 RPM to 3275.
     static final double PRELOAD_SHOT_RPM = ShooterConstants.INITIAL_RPM - 100; // 00: 49.5 in (126 cm) to (60, 60)
     static final double GARDEN_SHOT_RPM = 3175;                           // 02: 40.7 in (103 cm) to (60, 84)
-    // 04 moved 10 cm toward the alliance wall: 45.9 in (116.5 cm), the table gives 3222.
+    // 04 moved 10 cm toward the alliance wall: 45.9 in (116.5 cm), that table gave 3222.
     static final double FAR_FLOWER_SHOT_RPM = 3225;                       // 04: 45.9 in (116.5 cm) to (60, 84)
     // 06 shoots from (49.02, 122.85) at 160 deg (turning from 180 along the path): the turret needs
     // -146.4 deg, 13.6 deg inside its +/-160 deg travel. At 180 deg it would have needed -166.4.

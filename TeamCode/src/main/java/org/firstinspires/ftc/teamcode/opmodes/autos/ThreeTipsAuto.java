@@ -30,18 +30,22 @@ import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 
-/** Shared red/blue 3.0 behavior. Coordinates and alliance targets are selected by the entry point. */
+/** Shared behavior of 3Tips3.0 (red/blue) and Auto4.0. Route, shot RPM and alliance are selected by the entry point. */
 public abstract class ThreeTipsAuto extends CommandOpMode {
     private final boolean blue;
     private final String name;
-    private final ThreeTipsRoute route;
+    private final TipsRoute route;
     private AutoEndPose.Run poseHandoff;
     private GoBildaPinpointDriver pinpoint;
 
     protected ThreeTipsAuto(boolean blue, String name) {
+        this(blue, name, new ThreeTipsRoute(blue));
+    }
+
+    ThreeTipsAuto(boolean blue, String name, TipsRoute route) {
         this.blue = blue;
         this.name = name;
-        route = new ThreeTipsRoute(blue);
+        this.route = route;
     }
 
     private final ElapsedTime clock = new ElapsedTime();
@@ -70,7 +74,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
         turret = new Turret(hardwareMap);
         turretAim = new TurretAimCommand(() -> fieldPose(follower.pose()), () -> blue, turret);
         shooterCommand = new ShooterCommand(shooter, this::getRuntime, turretAim::getTargetDistanceCm);
-        follower.setPose(route.start);
+        follower.setPose(route.start());
     }
 
     @Override
@@ -86,7 +90,8 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                 return;
             }
             initialize();
-            telemetry.addData(name, "Start (%.2f, %.2f) in, %.0f deg", route.start.x(), route.start.y(), Math.IEEEremainder(Math.toDegrees(route.start.heading()), 360));
+            Pose start = route.start();
+            telemetry.addData(name, "%s | Start (%.2f, %.2f) in, %.0f deg", blue ? "BLUE" : "RED", start.x(), start.y(), Math.IEEEremainder(Math.toDegrees(start.heading()), 360));
             telemetry.update();
             waitForStart();
             if (isStopRequested()) return;
@@ -136,7 +141,14 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
 
     private enum Stage {
         PRELOAD, GARDEN, BACK_OFF, RETURN, GARDEN_SHOT, FAR_SCOOP_CLEARANCE, FAR_SCOOP_LOWER, FAR_FLOWER, FAR_SHOT,
-        PARTNER, PARTNER_SHOT, SIDE_FLOWER, SIDE_SHOT, LINE_UP, PUSH, DONE, FAILED
+        PARTNER, PARTNER_SHOT, SIDE_FLOWER, SIDE_SHOT, LINE_UP, PUSH, PARK, DONE, FAILED
+    }
+
+    /** Stages run in enum order, except the ones this route does not have. */
+    private Stage after(Stage stage) {
+        if (stage == Stage.GARDEN_SHOT && !route.backsOffBeforeFarScoop()) return Stage.FAR_FLOWER;
+        if (stage == Stage.SIDE_SHOT && route.parksInOnePath()) return Stage.PARK;
+        return Stage.values()[stage.ordinal() + 1];
     }
 
     private Command autoRoutine() {
@@ -148,7 +160,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
         private Pose goal, pickupSpot, flowerContact, stillFrom;
         private double entered, stillSince, rpmSince, contactSince, prefeedSince;
         private double gateOpened, feedStarted, invalidSince;
-        private boolean pickupHeight, retreatTried;
+        private boolean pickupHeight, retreatTried, raiseScoopWhenClear;
         private Pose exitOrigin, retreatTarget;
         private double retreatStart;
         private int volleys;
@@ -157,6 +169,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
         public void initialize() {
             prefeedSince = -1;
             invalidSince = -1;
+            raiseScoopWhenClear = false;
             lastTimeout = null;
             turretAim.setAimEnabled(true);
             begin(Stage.PRELOAD);
@@ -175,13 +188,13 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
             switch (next) {
                 case PRELOAD:
                     travelHeight();
-                    shooter.setTargetRpm(PRELOAD_SHOT_RPM);
-                    goal = route.start;
+                    shooter.setTargetRpm(route.rpm.preload);
+                    goal = route.start();
                     prefeed();
                     break;
                 case GARDEN:
                     travelHeight();
-                    shooter.setTargetRpm(GARDEN_SHOT_RPM);
+                    shooter.setTargetRpm(route.rpm.garden);
                     follow(route.gardenPickup());
                     break;
                 case BACK_OFF:
@@ -199,7 +212,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                 case FAR_SCOOP_CLEARANCE:
                     stopFeed();
                     flowerScoop.raise();
-                    shooter.setTargetRpm(FAR_FLOWER_SHOT_RPM);
+                    shooter.setTargetRpm(route.rpm.farFlower);
                     follow(route.farScoopClearance(p));
                     break;
                 case FAR_SCOOP_LOWER:
@@ -208,6 +221,8 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     flowerScoop.lower();
                     break;
                 case FAR_FLOWER:
+                    shooter.setTargetRpm(route.rpm.farFlower);
+                    flowerScoop.lower();
                     follow(route.farPickup(p));
                     break;
                 case FAR_SHOT:
@@ -216,9 +231,8 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     follow(route.farExit(p));
                     break;
                 case PARTNER:
-                    flowerContact = null;
                     travelHeight();
-                    shooter.setTargetRpm(NEAR_FLOWER_SHOT_RPM);
+                    shooter.setTargetRpm(route.rpm.partner);
                     follow(route.partnerPickup(p));
                     break;
                 case PARTNER_SHOT:
@@ -227,6 +241,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     follow(route.partnerExit(p));
                     break;
                 case SIDE_FLOWER:
+                    shooter.setTargetRpm(route.rpm.sideFlower);
                     flowerScoop.lower();
                     follow(route.sidePickup(p));
                     break;
@@ -236,14 +251,15 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     follow(route.sideExit(p));
                     break;
                 case LINE_UP:
-                    stopFeed();
-                    shooterCommand.cancel();
-                    shooter.stop();
-                    turretAim.setAimEnabled(false);
+                    stopShooting();
                     follow(route.lineUp(p));
                     break;
                 case PUSH:
                     follow(route.push());
+                    break;
+                case PARK:
+                    stopShooting();
+                    follow(route.park(p));
                     break;
                 case DONE:
                 case FAILED:
@@ -251,6 +267,13 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     follower.drivetrain.stop();
                     break;
             }
+        }
+
+        private void stopShooting() {
+            stopFeed();
+            shooterCommand.cancel();
+            shooter.stop();
+            turretAim.setAimEnabled(false);
         }
 
         private void follow(Path path) {
@@ -297,6 +320,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                 stillFrom = p;
                 stillSince = now;
             }
+            if (raiseScoopWhenClear && scoopClear(p)) raiseScoop();
             double off = distance(p, goal);
             switch (stage) {
                 case PRELOAD:
@@ -329,12 +353,21 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     else if (now - entered > 3.8) fail("rear face did not align");
                     break;
                 case PUSH:
-                    if (Math.abs(p.x() - route.square.x()) > 1.5 || angleError(p, goal) > 6) {
+                    if (Math.abs(p.x() - goal.x()) > 1.5 || angleError(p, goal) > 6) {
                         fail("push lost alignment");
                     } else if (off <= 0.65 && angleError(p, goal) <= 3) {
                         RobotLog.ii(name, "Park endpoint verified, %d commanded volleys at %.2f s", volleys, now);
                         begin(Stage.DONE);
                     } else if (now - entered > 2.8) fail("push blocked");
+                    break;
+                case PARK:
+                    // Being stopped by the partner is not a failure: wherever the push ends is the park.
+                    boolean parked = off <= 0.65 && angleError(p, goal) <= 3;
+                    if (parked || now - stillSince >= PARK_STALL_SECONDS || now - entered > PARK_TIMEOUT_SECONDS) {
+                        RobotLog.ii(name, "Park %s %.1f in from the goal, %d commanded volleys at %.2f s",
+                                parked ? "reached," : "stopped", off, volleys, now);
+                        begin(Stage.DONE);
+                    }
                     break;
                 default: break;
             }
@@ -360,8 +393,8 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
             if (contactSince >= 0 && now - contactSince >= dwell) {
                 if (flower) flowerContact = p;
                 if (stage == Stage.GARDEN) pickupSpot = p;
-                begin(Stage.values()[stage.ordinal() + 1]);
-            } else if (now - entered > (flower ? 2.6 : stage == Stage.RETURN ? 1.25 : 4.0)) {
+                begin(after(stage));
+            } else if (now - entered > (flower ? route.flowerTimeoutSeconds() : stage == Stage.RETURN ? 1.25 : 4.0)) {
                 fail("pickup timeout");
             }
         }
@@ -375,7 +408,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                 if (feedStarted >= 0 && now - feedStarted >= VOLLEY_MS / 1000.0) {
                     stopFeed();
                     volleys++;
-                    begin(Stage.values()[stage.ordinal() + 1]);
+                    begin(after(stage));
                 }
                 return;
             }
@@ -386,23 +419,31 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
             else if (rpmSince < 0) rpmSince = now;
             boolean aimed = !turretAim.isInDeadZone() && Double.isFinite(turretAim.getTargetDistanceCm())
                     && Math.abs(turret.getEstimatedOffsetDegrees(System.nanoTime() / 1e9) - turret.getOffsetDegrees()) <= 2;
-            boolean clear = flowerContact == null || distance(p, flowerContact) >= 10;
             boolean ready = off <= 1.25 && angleError(p, goal) <= 5 && now - stillSince >= 0.10
-                    && rpmSince >= 0 && now - rpmSince >= 0.10 && aimed && clear;
+                    && rpmSince >= 0 && now - rpmSince >= 0.10 && aimed;
             if (ready && prefeedSince >= 0 && now - prefeedSince >= 1) {
                 RobotLog.ii(name, "%s gate open at %.2f s, %.2f in off, %.1f cm, %.0f RPM", step, now, off,
                         turretAim.getTargetDistanceCm(), shooter.getFilteredRpm());
                 intake.stop();
                 gate.setOpen(true);
-                if (flowerContact != null) {
-                    flowerScoop.raise();
-                    flowerContact = null;
-                }
+                // The scoop goes up with the volley, or on the way to the next stop if it is still over the FLOWER.
+                if (scoopClear(p)) raiseScoop();
+                else raiseScoopWhenClear = true;
                 gateOpened = now;
-            } else if (now - entered > (stage == Stage.PRELOAD ? 3.0 : 4.8)) {
+            } else if (now - entered > (stage == Stage.PRELOAD ? 3.0 : route.shotTimeoutSeconds())) {
                 fail(String.format("shot not ready: error %.1f in, heading error %.1f deg, RPM %.0f", off,
                         angleError(p, goal), shooter.getFilteredRpm()));
             }
+        }
+
+        private boolean scoopClear(Pose p) {
+            return flowerContact == null || distance(p, flowerContact) >= 10;
+        }
+
+        private void raiseScoop() {
+            if (flowerContact != null) flowerScoop.raise();
+            flowerContact = null;
+            raiseScoopWhenClear = false;
         }
 
         // A scoop or intake pinned against the field element may prevent the curved departure.

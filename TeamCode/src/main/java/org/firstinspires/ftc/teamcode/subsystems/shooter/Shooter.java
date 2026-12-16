@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.subsystems.shooter;
 
+import com.acmerobotics.dashboard.FtcDashboard;
 import com.arcrobotics.ftclib.command.SubsystemBase;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -20,6 +21,8 @@ public final class Shooter extends SubsystemBase {
     private final DcMotorEx followerMotor;
     private final List<VoltageSensor> voltageSensors;   // only read for the shot log, not for control
     private final EnumMap<Gain, Double> gains = new EnumMap<>(Gain.class);
+    private boolean fixedGains;                   // true after setGains(): stop reading the Dashboard gains
+    private boolean gainsValid = true;
     private Gain selectedGain = Gain.P;
     private double targetRpm = ShooterConstants.INITIAL_RPM;
     private double fixedRpm = ShooterConstants.INITIAL_RPM;
@@ -68,8 +71,9 @@ public final class Shooter extends SubsystemBase {
 
     public Shooter(HardwareMap hardwareMap) {
         for (Gain gain : Gain.values()) {
-            gains.put(gain, gain.initialValue);
+            gains.put(gain, 0.0);
         }
+        readDashboardGains();
         encoderMotor = hardwareMap.get(DcMotorEx.class, ShooterConstants.ENCODER_MOTOR_NAME);
         followerMotor = hardwareMap.get(DcMotorEx.class, ShooterConstants.FOLLOWER_MOTOR_NAME);
         for (DcMotorEx motor : new DcMotorEx[]{encoderMotor, followerMotor}) {
@@ -125,8 +129,11 @@ public final class Shooter extends SubsystemBase {
     }
 
     public void updateControl(double now, double hiveDistanceCm) {
+        if (!fixedGains) {
+            readDashboardGains();
+        }
         if (distanceRpmEnabled) {
-            double baseRpm = Double.isFinite(hiveDistanceCm) ? interpolateRpm(hiveDistanceCm) : fixedRpm;
+            double baseRpm = Double.isFinite(hiveDistanceCm) ? rpmForDistance(hiveDistanceCm) : fixedRpm;
             targetRpm = Range.clip(baseRpm + rpmTrim, ShooterConstants.MIN_RPM, ShooterConstants.MAX_RPM);
         } else {
             targetRpm = fixedRpm;
@@ -282,8 +289,9 @@ public final class Shooter extends SubsystemBase {
                 : Range.clip(power, ShooterConstants.MIN_POWER, ShooterConstants.MAX_POWER);
     }
 
-    /** Replaces all four gains (the TeleOp tuning keys step from these) and clears the integral. */
+    /** Uses these gains instead of ShooterDashboardConstants from now on (the tuner's candidates). */
     public void setGains(double p, double i, double d, double f) {
+        fixedGains = true;
         gains.put(Gain.P, p);
         gains.put(Gain.I, i);
         gains.put(Gain.D, d);
@@ -291,27 +299,26 @@ public final class Shooter extends SubsystemBase {
         resetFeedback();
     }
 
-    private static double interpolateRpm(double distanceCm) {
-        double[][] points = ShooterConstants.DISTANCE_RPM_POINTS;
-        if (distanceCm <= points[0][0]) {
-            return points[0][1];
-        }
-        for (int i = 1; i < points.length; i++) {
-            double[] lower = points[i - 1];
-            double[] upper = points[i];
-            if (distanceCm <= upper[0]) {
-                double fraction = (distanceCm - lower[0]) / (upper[0] - lower[0]);
-                return lower[1] + fraction * (upper[1] - lower[1]);
-            }
-        }
-        return points[points.length - 1][1];
+    /** The fitted distance parabola (ShooterConstants.DISTANCE_RPM_*), held at its ends outside the measured range. */
+    private static double rpmForDistance(double distanceCm) {
+        double cm = Range.clip(distanceCm, ShooterConstants.DISTANCE_RPM_MIN_CM, ShooterConstants.DISTANCE_RPM_MAX_CM);
+        return (ShooterConstants.DISTANCE_RPM_A * cm + ShooterConstants.DISTANCE_RPM_B) * cm
+                + ShooterConstants.DISTANCE_RPM_C;
     }
 
-    /** Applies live test gains without restarting control or clearing feedback every loop. */
-    public boolean setPidf(double p, double i, double d, double f) {
-        if (!Double.isFinite(p) || !Double.isFinite(i) || !Double.isFinite(d) || !Double.isFinite(f)
-                || p < 0 || i < 0 || d < 0 || f < 0) {
-            return false;
+    /**
+     * Takes the gains from ShooterDashboardConstants without clearing the feedback. If one of them is
+     * negative or not a number, all four keep their last valid values.
+     */
+    private void readDashboardGains() {
+        double p = ShooterDashboardConstants.P;
+        double i = ShooterDashboardConstants.I;
+        double d = ShooterDashboardConstants.D;
+        double f = ShooterDashboardConstants.F;
+        gainsValid = Double.isFinite(p) && Double.isFinite(i) && Double.isFinite(d) && Double.isFinite(f)
+                && p >= 0 && i >= 0 && d >= 0 && f >= 0;
+        if (!gainsValid) {
+            return;
         }
         if (gains.get(Gain.I) != i) {
             integralPower = 0;
@@ -320,7 +327,11 @@ public final class Shooter extends SubsystemBase {
         gains.put(Gain.I, i);
         gains.put(Gain.D, d);
         gains.put(Gain.F, f);
-        return true;
+    }
+
+    /** False while ShooterDashboardConstants holds a gain that is negative or not a number. */
+    public boolean areGainsValid() {
+        return gainsValid;
     }
 
     public void selectGain(int direction) {
@@ -328,13 +339,12 @@ public final class Shooter extends SubsystemBase {
         selectedGain = gainOptions[Math.floorMod(selectedGain.ordinal() + direction, gainOptions.length)];
     }
 
+    /** Steps the selected gain in ShooterDashboardConstants; the next updateControl() uses it. */
     public void adjustSelectedGain(int direction) {
         double step = selectedGain.step;
         long ticks = Math.round(gains.get(selectedGain) / step);
-        gains.put(selectedGain, Math.max(0, ticks + direction) * step);
-        if (selectedGain == Gain.I) {
-            integralPower = 0;
-        }
+        ShooterDashboardConstants.set(selectedGain, Math.max(0, ticks + direction) * step);
+        FtcDashboard.getInstance().updateConfig();        // show the new value on the web page
     }
 
     public void toggleFlywheel() {
@@ -373,6 +383,9 @@ public final class Shooter extends SubsystemBase {
     }
 
     public void addTelemetry(Telemetry telemetry) {
+        if (!fixedGains) {
+            readDashboardGains();                         // also follows web edits during INIT
+        }
         telemetry.addData("飞轮开关 (A/叉)", flywheelEnabled ? "开启" : "关闭");
         telemetry.addData("Shooter 目标 RPM", "%.0f", targetRpm);
         if (distanceRpmEnabled) {
@@ -381,6 +394,9 @@ public final class Shooter extends SubsystemBase {
         }
         telemetry.addData("Shooter 实际 RPM", "%.0f", filteredRpm);
         telemetry.addData("Shooter 功率", "%.3f", power);
+        telemetry.addData("P / I / D / F", "%.6f / %.6f / %.6f / %.6f%s",
+                gains.get(Gain.P), gains.get(Gain.I), gains.get(Gain.D), gains.get(Gain.F),
+                gainsValid ? "" : "（Dashboard 参数无效，沿用上次）");
         telemetry.addData("Shooter 积分 / 可送球", "%+.3f / %s", integralPower, readyToFeed ? "是" : "等转速");
         addShotTelemetry(telemetry);
     }
@@ -404,12 +420,10 @@ public final class Shooter extends SubsystemBase {
     }
 
     public void addTuningTelemetry(Telemetry telemetry) {
-        String rpmMode = distanceRpmEnabled ? "按距离插值" : "固定 RPM";
+        String rpmMode = distanceRpmEnabled ? "按距离曲线" : "固定 RPM";
         telemetry.addData("飞轮模式", manual ? "手动功率" : "PIDF / " + rpmMode);
         telemetry.addData("手动设定功率", "%.3f", manualPower);
         telemetry.addData("当前选择", selectedGain.name());
-        telemetry.addData("P / I / D / F", "%.6f / %.6f / %.6f / %.6f",
-                gains.get(Gain.P), gains.get(Gain.I), gains.get(Gain.D), gains.get(Gain.F));
     }
 
     private void setPower(double power) {

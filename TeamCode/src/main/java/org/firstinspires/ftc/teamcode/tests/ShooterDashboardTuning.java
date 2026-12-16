@@ -11,6 +11,7 @@ import org.firstinspires.ftc.teamcode.commands.ShooterDashboardCommand;
 import org.firstinspires.ftc.teamcode.subsystems.gate.Gate;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.shooter.ShooterConstants;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.ShooterDashboardConstants;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 
@@ -83,6 +84,8 @@ public final class ShooterDashboardTuning extends CommandOpMode {
         telemetry.addData("飞轮到速（仅显示）", shooter.isReadyToFeed());
         telemetry.addData("球挡", gate.isOpen() ? "开" : "关");
         telemetry.addData("Intake 高度", intake.getLiftPosition());
+        telemetry.addData(ShooterConstants.GRAPH_AXIS_MIN_KEY, ShooterConstants.GRAPH_AXIS_MIN_RPM);
+        telemetry.addData(ShooterConstants.GRAPH_AXIS_MAX_KEY, ShooterConstants.GRAPH_AXIS_MAX_RPM);
         telemetry.update();
     }
 }

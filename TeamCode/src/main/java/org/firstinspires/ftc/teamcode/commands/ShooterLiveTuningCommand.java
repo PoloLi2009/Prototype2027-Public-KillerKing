@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.commands;
 
+import com.acmerobotics.dashboard.FtcDashboard;
 import com.arcrobotics.ftclib.command.CommandBase;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import org.firstinspires.ftc.teamcode.subsystems.gate.Gate;
@@ -74,7 +75,7 @@ public final class ShooterLiveTuningCommand extends CommandBase {
             if(active()) abort("当前轮取消");
             if(session.balancedVolleys()>=session.settings.minimumVolleys) {
                 winner=session.best(); state=State.RESULTS; stopFeed(); shooter.stop();
-                message=winner==null?"所有已测候选均过冲或无效，不生成推荐；B 继续测试":"推荐已生成。A 导入 Dashboard 测试参数；B 继续补测";
+                message=winner==null?"所有已测候选均过冲或无效，不生成推荐；B 继续测试":"推荐已生成。A 导入 Dashboard 参数（所有程序都会用）；B 继续补测";
             } else message="尚未完成每组至少 "+session.settings.minimumVolleys+" 轮有效射球，继续补球按 A";
         }
         if(state==State.RESULTS) {
@@ -85,7 +86,8 @@ public final class ShooterLiveTuningCommand extends CommandBase {
             if(a && winner!=null) {
                 ShooterDashboardConstants.P=winner.p; ShooterDashboardConstants.I=0; ShooterDashboardConstants.D=0;
                 ShooterDashboardConstants.F=winner.f; ShooterDashboardConstants.TARGET_RPM=session.settings.target;
-                copied=true; message="已导入 ShooterDashboardConstants；比赛默认参数未改。B 可继续测试";
+                FtcDashboard.getInstance().updateConfig();
+                copied=true; message="已导入 ShooterDashboardConstants，所有程序都会用；重启 App 恢复代码里的值。B 可继续测试";
             }
             if(gamepad.left_bumper) intake.setPowers(-IntakeConstants.INTAKE_MOTOR_POWER,-IntakeConstants.FEED_MOTOR_POWER);
             else if(gamepad.left_trigger>IntakeConstants.TRIGGER_DEADZONE)

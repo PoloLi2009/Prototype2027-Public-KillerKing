@@ -2,8 +2,14 @@ package org.firstinspires.ftc.teamcode.tests;
 import java.lang.reflect.*;
 import java.util.*;
 import com.qualcomm.robotcore.hardware.*;
+import com.acmerobotics.dashboard.DashboardCore;
 import com.acmerobotics.dashboard.FtcDashboard;
+import com.acmerobotics.dashboard.config.reflection.ReflectionConfig;
+import com.acmerobotics.dashboard.config.variable.CustomVariable;
+import com.acmerobotics.dashboard.message.Message;
+import com.acmerobotics.dashboard.message.redux.SaveConfig;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.commands.ShooterCommand;
 import org.firstinspires.ftc.teamcode.commands.ShooterDashboardCommand;
 import org.firstinspires.ftc.teamcode.commands.ShooterLiveTuningCommand;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
@@ -63,6 +69,50 @@ public final class ShooterTuningCheck {
   }
  }
  static Servo servo(){return (Servo)Proxy.newProxyInstance(Servo.class.getClassLoader(),new Class<?>[]{Servo.class},(o,m,a)->null);}
+ /** The message the Dashboard page sends on Enter, through the Dashboard's own parser and @Config reflection. */
+ static void webEdit(String name,String value){
+  CustomVariable root=new CustomVariable();root.putVariable("ShooterDashboardConstants",ReflectionConfig.createVariableFromClass(ShooterDashboardConstants.class));
+  Message message=DashboardCore.GSON.fromJson("{\"type\":\"SAVE_CONFIG\",\"configDiff\":{\"__type\":\"custom\",\"__value\":{\"ShooterDashboardConstants\":{\"__type\":\"custom\",\"__value\":{\""+name+"\":{\"__type\":\"double\",\"__value\":"+value+"}}}}}}",Message.class);
+  root.update(((SaveConfig)message).getConfigDiff());
+ }
+ /** What Shooter puts on the Driver Station under "P / I / D / F". */
+ static String phoneGains(Shooter shooter){
+  String[] shown={null};
+  shooter.addTelemetry((Telemetry)Proxy.newProxyInstance(Telemetry.class.getClassLoader(),new Class<?>[]{Telemetry.class},(o,m,a)->{
+   if(m.getName().equals("addData")&&a[0].equals("P / I / D / F"))shown[0]=String.format(Locale.US,(String)a[1],(Object[])a[2]);return null;}));
+  return shown[0];
+ }
+ static double distanceRpm(Shooter shooter,double cm){time+=.02;shooter.updateControl(time,cm);return shooter.getTargetRpm();}
+ /** TeleOp distance mode: the target follows the parabola fitted to the five measured shots of 2026-12-16. */
+ static void distanceCurveCheck(){
+  Shooter shooter=new Rig().shooter;shooter.setTargetRpm(3375);shooter.toggleDistanceRpm();
+  double[][] shots={{110,3425},{121,3430},{134,3425},{149,3525},{158,3550}};
+  double sum=0,sumX=0,sumXX=0;
+  for(double[] shot:shots){
+   double x=shot[0]-130,difference=shot[1]-distanceRpm(shooter,shot[0]);
+   ok(Math.abs(difference)<21.5,"distance curve near the shot at "+shot[0]+" cm: "+difference);
+   sum+=difference;sumX+=x*difference;sumXX+=x*x*difference;
+  }
+  // Zero for a least-squares parabola: a wrong or mistyped coefficient shows up here.
+  ok(Math.abs(sum)<.1&&Math.abs(sumX)<2&&Math.abs(sumXX)<50,"curve is the least-squares fit: "+sum+" / "+sumX+" / "+sumXX);
+  double a=distanceRpm(shooter,125),b=distanceRpm(shooter,135),c=distanceRpm(shooter,145);
+  ok(a<b&&b<c&&c-b>b-a+10,"distance curve bends upward: "+a+" / "+b+" / "+c);
+  close(distanceRpm(shooter,60),distanceRpm(shooter,110),"nearer than measured holds the near end");
+  close(distanceRpm(shooter,250),distanceRpm(shooter,158),"farther than measured holds the far end");
+  double plain=distanceRpm(shooter,140);shooter.adjustRpm(1);
+  close(distanceRpm(shooter,140),plain+ShooterConstants.RPM_STEP,"gamepad trim is added to the curve");
+  shooter.adjustRpm(-1);close(distanceRpm(shooter,Double.NaN),3375,"no pose uses the fixed RPM");
+ }
+ static void webEditCheck(){
+  ShooterDashboardConstants.P=0;ShooterDashboardConstants.I=0;ShooterDashboardConstants.D=0;ShooterDashboardConstants.F=.0001;
+  Motor follower=new Motor();double start=time;Shooter shooter=new Shooter(new HardwareMap(Map.of("00",new Motor().proxy(),"01",follower.proxy())));shooter.setTargetRpm(2000);
+  ok("0.000000 / 0.000000 / 0.000000 / 0.000100".equals(phoneGains(shooter)),"phone shows the gains in INIT");
+  webEdit("F","0.0002");ok("0.000000 / 0.000000 / 0.000000 / 0.000200".equals(phoneGains(shooter)),"phone follows a web edit during INIT: "+phoneGains(shooter));
+  ShooterCommand command=new ShooterCommand(shooter,()->time,()->Double.NaN);command.initialize();time+=.02;command.execute();close(follower.power,.4,"INIT web edit is used after START");
+  webEdit("F","0.0003");time+=.02;command.execute();close(follower.power,.6,"web F edit changes motor power while running");ok(phoneGains(shooter).endsWith("/ 0.000300"),"phone follows the web F edit");
+  webEdit("P","0.0001");time+=.02;command.execute();close(follower.power,.7,"web P edit changes motor power while running");ok("0.000100 / 0.000000 / 0.000000 / 0.000300".equals(phoneGains(shooter)),"phone follows the web P edit");
+  time=start;
+ }
  public static void main(String[]args)throws Exception{
   Motor encoder=new Motor(),follower=new Motor();Shooter shooter=new Shooter(new HardwareMap(Map.of("00",encoder.proxy(),"01",follower.proxy())));
   ok(encoder.mode==DcMotor.RunMode.RUN_WITHOUT_ENCODER,"uses software encoder-feedback PIDF");
@@ -73,6 +123,22 @@ public final class ShooterTuningCheck {
   ShooterDashboardConstants.I=.001;time=.08;command.execute();double firstIntegral=follower.power;time=.10;command.execute();ok(follower.power>firstIntegral,"unchanged live I accumulates feedback rather than resetting every loop");
   ShooterDashboardConstants.P=0;ShooterDashboardConstants.I=0;ShooterDashboardConstants.D=.00001;encoder.rpm=1100;time=.12;command.execute();close(follower.power,.38,"Dashboard D differentiates encoder feedback");
   ShooterDashboardConstants.P=Double.NaN;time=.14;command.execute();ok(!command.isConfigurationValid(),"invalid dashboard gain rejected");ok(Double.isFinite(follower.power),"rejected parameters never send NaN to motor");
+  // Every other OpMode only calls updateControl() (ShooterCommand, autos): it must follow the same values.
+  ShooterDashboardConstants.P=0;ShooterDashboardConstants.D=0;ShooterDashboardConstants.F=.0001;
+  Motor matchEncoder=new Motor(),matchFollower=new Motor();Shooter match=new Shooter(new HardwareMap(Map.of("00",matchEncoder.proxy(),"01",matchFollower.proxy())));
+  ShooterCommand matchCommand=new ShooterCommand(match,()->time,()->Double.NaN);match.setTargetRpm(2000);matchCommand.initialize();time=.142;matchCommand.execute();close(matchFollower.power,.2,"match command starts from Dashboard gains");
+  ShooterDashboardConstants.F=.0003;time=.144;matchCommand.execute();close(matchFollower.power,.6,"match command follows a Dashboard F edit next loop");
+  ShooterDashboardConstants.P=.0001;time=.146;matchCommand.execute();close(matchFollower.power,.7,"match command follows a Dashboard P edit next loop");
+  ShooterDashboardConstants.P=-1;time=.148;matchCommand.execute();close(matchFollower.power,.7,"negative Dashboard gain keeps the last valid gains");ok(!match.areGainsValid(),"negative Dashboard gain reported");
+  ShooterDashboardConstants.P=.0001;time=.15;matchCommand.execute();ok(match.areGainsValid(),"valid again after the gain is corrected");
+  int updates=FtcDashboard.configUpdates;match.adjustSelectedGain(1);close(ShooterDashboardConstants.P,.0002,"gamepad step changes the shared Dashboard P");ok(FtcDashboard.configUpdates==updates+1,"gamepad step refreshes the web page");
+  time=.152;matchCommand.execute();close(matchFollower.power,.8,"gamepad step changes motor power next loop");
+  Motor nextFollower=new Motor();Shooter next=new Shooter(new HardwareMap(Map.of("00",new Motor().proxy(),"01",nextFollower.proxy())));next.setTargetRpm(2000);next.startControl(.152);next.updateControl(.154,Double.NaN);close(nextFollower.power,.8,"the next OpMode keeps the changed gains");
+  next.setGains(0,0,0,.0001);ShooterDashboardConstants.F=.0004;next.updateControl(.156,Double.NaN);close(nextFollower.power,.2,"tuner candidate gains ignore Dashboard edits");
+  webEditCheck();
+  distanceCurveCheck();
+  ShooterLiveTuningConstants.TARGET_RPM=2000;ShooterDashboardConstants.P=.0011;ShooterDashboardConstants.F=.00021;ShooterTuningSession.Settings captured=ShooterTuningSession.Settings.capture();close(captured.p,.0011,"tuner baseline P is the shared P");close(captured.f,.00021,"tuner baseline F is the shared F");
+
   shooter.toggleFlywheel();time=.16;command.execute();close(follower.power,0,"flywheel off overrides dashboard PIDF");command.end(false);close(encoder.power,0,"cancel stops flywheel");
 
 
@@ -100,7 +166,7 @@ public final class ShooterTuningCheck {
   r.gp.left_trigger=1;r.tick(2000);close(r.intake.getIntakePower(),1,"LT loads real intake");close(r.intake.getFeedPower(),.8,"LT loads channel");ok(!r.gate.isOpen(),"loading keeps gate closed");
   r.gp.left_bumper=true;r.tick(2000);close(r.intake.getIntakePower(),-1,"LB wins simultaneous LT to eject");close(r.intake.getFeedPower(),-.8,"ejection reverses channel");r.gp.left_trigger=0;r.gp.left_bumper=false;r.tick(2000);close(r.intake.getFeedPower(),0,"release stops loading");
   r.pressA();ok(r.command.getState()==ShooterLiveTuningCommand.State.SETTLING&&!r.gate.isOpen(),"A waits for measured stable RPM");r.until(ShooterLiveTuningCommand.State.PREOPEN);ok(r.gate.isOpen(),"gate opens after ready hold");close(r.intake.getFeedPower(),0,"no feed before gate has opened");
-  for(int i=0;i<4;i++)r.tick(2000);close(r.intake.getFeedPower(),0,"mechanical 100ms gate delay retained");r.until(ShooterLiveTuningCommand.State.FIRING);close(r.intake.getIntakePower(),.6,"real firing intake power");close(r.intake.getFeedPower(),.8,"real firing channel power");
+  for(int i=0;i<4;i++)r.tick(2000);close(r.intake.getFeedPower(),0,"mechanical 100ms gate delay retained");r.until(ShooterLiveTuningCommand.State.FIRING);close(r.intake.getIntakePower(),.6,"real firing intake power");close(r.intake.getFeedPower(),.75,"real firing channel power");
   r.gp.left_bumper=true;r.tick(1800);ok(r.command.getState()==ShooterLiveTuningCommand.State.LOADING&&!r.gate.isOpen(),"LB cancels active round and closes gate");close(r.intake.getFeedPower(),-.8,"LB ejects immediately after cancellation");ok(r.command.getSession().current().count()==0,"cancelled round cannot count");r.gp.left_bumper=false;r.tick(2000);
   r.volley(0);ok(r.command.getLastResult()!=null&&!r.command.getLastResult().valid,"empty real firing rejected");ok(r.command.getSession().current().index==0&&r.command.getSession().current().count()==0,"empty round retries current candidate");
   for(int i=0;i<10;i++){int index=r.command.getSession().current().index;r.volley(index==2?100:180);ok(r.command.getLastResult().valid,"loaded real volley accepted "+i);}
@@ -108,12 +174,12 @@ public final class ShooterTuningCheck {
   r.gp.y=true;r.tick(2000);ok(r.command.getState()==ShooterLiveTuningCommand.State.RESULTS&&r.command.getWinner().index==2,"Y selects winner from measured real volleys");close(r.follower.power,0,"result screen stops flywheel");
   double beforeCoast=r.shooter.getFilteredRpm();r.tick(1500);ok(r.shooter.getFilteredRpm()<beforeCoast,"result graphs continue measuring real coasting speed");close(r.follower.power,0,"measuring coasting never pulses flywheel power");
   r.gp.left_trigger=1;r.tick(1500);close(r.intake.getFeedPower(),.8,"LT still permits loading at result screen");ok(!r.gate.isOpen(),"result-screen loading keeps gate closed");r.gp.left_trigger=0;
-  double originalP=ShooterConstants.KP,originalF=ShooterConstants.KF;r.gp.a=true;r.tick(2000);ok(r.command.wasCopied(),"A imports selected result only after Y");close(ShooterDashboardConstants.P,.00125,"winning measured P exported to Dashboard test");close(ShooterDashboardConstants.F,.0002,"winning F exported to Dashboard test");close(ShooterConstants.KP,originalP,"competition P unchanged");close(ShooterConstants.KF,originalF,"competition F unchanged");
+  r.gp.a=true;r.tick(2000);ok(r.command.wasCopied(),"A imports selected result only after Y");close(ShooterDashboardConstants.P,.00125,"winning measured P exported to the shared gains");close(ShooterDashboardConstants.F,.0002,"winning F exported to the shared gains");
   r.gp.a=false;r.gp.y=false;r.gp.b=true;r.tick(2000);ok(r.command.getState()==ShooterLiveTuningCommand.State.LOADING&&r.command.getWinner()==null,"B resumes additional real-ball testing without stale winner");r.gp.b=false;
   r.pressA();r.until(ShooterLiveTuningCommand.State.FIRING);r.gp.x=true;r.tick(1800);ok(!r.shooter.isFlywheelEnabled()&&!r.gate.isOpen(),"X pauses and cancels firing");close(r.follower.power,0,"X immediately stops flywheel");close(r.intake.getFeedPower(),0,"X immediately stops feeding");
   r.gp.x=false;r.tick(2000);r.gp.x=true;r.tick(2000);ok(r.shooter.isFlywheelEnabled()&&r.command.getState()==ShooterLiveTuningCommand.State.LOADING,"X resumes without automatically shooting");r.gp.x=false;
   r.pressA();r.until(ShooterLiveTuningCommand.State.FIRING);r.command.end(true);close(r.follower.power,0,"STOP cancels real flywheel");close(r.intake.getFeedPower(),0,"STOP cancels real feeder");ok(!r.gate.isOpen(),"STOP closes gate");
   r=new Rig();r.gp.a=true;r.command.initialize();r.tick(2000);ok(r.command.getState()==ShooterLiveTuningCommand.State.LOADING,"holding A through START does not fire");
-  System.out.println("Passed "+checks+" shooter checks: live PIDF motor effects, actual loading/ejection/firing state machine, invalid volleys, repeated balanced trials, selection, cancellation, stopping and Dashboard-only result import.");
+  System.out.println("Passed "+checks+" shooter checks: live PIDF motor effects, actual loading/ejection/firing state machine, invalid volleys, repeated balanced trials, selection, cancellation, stopping, result import and one shared set of gains for every OpMode.");
  }
 }

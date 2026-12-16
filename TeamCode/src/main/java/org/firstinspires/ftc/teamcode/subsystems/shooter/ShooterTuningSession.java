@@ -21,8 +21,8 @@ public final class ShooterTuningSession {
             minimumVolleys=volleys; this.minDrop=minDrop; this.maxOvershoot=maxOvershoot;
         }
         public static Settings capture() {
-            return new Settings(ShooterLiveTuningConstants.TARGET_RPM, ShooterLiveTuningConstants.BASE_P,
-                    ShooterLiveTuningConstants.BASE_F, ShooterLiveTuningConstants.FEED_SECONDS,
+            return new Settings(ShooterLiveTuningConstants.TARGET_RPM, ShooterDashboardConstants.P,
+                    ShooterDashboardConstants.F, ShooterLiveTuningConstants.FEED_SECONDS,
                     ShooterLiveTuningConstants.RECOVERY_SECONDS, ShooterLiveTuningConstants.MIN_VOLLEYS_PER_CANDIDATE,
                     ShooterLiveTuningConstants.MIN_LOAD_DROP_RPM, ShooterLiveTuningConstants.MAX_OVERSHOOT_RPM);
         }

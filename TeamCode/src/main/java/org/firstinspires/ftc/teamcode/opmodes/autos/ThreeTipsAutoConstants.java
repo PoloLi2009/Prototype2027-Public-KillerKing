@@ -1,6 +1,6 @@
 package org.firstinspires.ftc.teamcode.opmodes.autos;
 
-/** Shared three-tip timing/shot settings, independent of the two-tip routines. */
+/** Shared three-tip timing settings and the 3.0 shot RPM, independent of the two-tip routines. */
 final class ThreeTipsAutoConstants {
     private ThreeTipsAutoConstants() { }
     static final double FIELD_SIZE_INCHES = 141.5;
@@ -14,4 +14,7 @@ final class ThreeTipsAutoConstants {
     static final double FAR_SCOOP_BACKOFF_SPEED = 20;
     static final double FAR_SCOOP_BACKOFF_TIMEOUT_SECONDS = 2.0;
     static final double FAR_SCOOP_LOWER_SECONDS = 0.10;
+    // One-path park (Auto4.0): ends at the goal, when pinned this long, or after the timeout.
+    static final double PARK_STALL_SECONDS = 0.5;
+    static final double PARK_TIMEOUT_SECONDS = 5.0;
 }

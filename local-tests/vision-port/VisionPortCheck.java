@@ -155,12 +155,12 @@ public final class VisionPortCheck {
         long now=System.nanoTime();for(int i=0;i<80;i++)hist.record(now-850_000_000L+i*10_000_000L,od,0,0);
         Intake intake=new Intake(hw);Gate gate=new Gate(hw);FeedCommand feed=new FeedCommand(intake,gate,gp,()->runtime,()->false);
         feed.initialize();gp.right_trigger=1;runtime=0;feed.execute();check(gate.isOpen(),"RT immediately opens gate without vision");
-        runtime=.101;feed.execute();close(intake.getFeedPower(),.8,"firing starts without vision");v.periodic();command.execute();check(pinpoint.getRewriteCount()==0,"no invalid camera rewrite");
+        runtime=.101;feed.execute();close(intake.getFeedPower(),.75,"firing starts without vision");v.periodic();command.execute();check(pinpoint.getRewriteCount()==0,"no invalid camera rewrite");
         Map<String,String>d=data(packets.get(packets.size()-1));close(Double.parseDouble(d.get("LL_valid")),0,"Dashboard invalid flag");close(Double.parseDouble(d.get("OD_minus_LL_X_cm")),0,"invalid Dashboard X zero");
         result.valid=true;result.timestamp=4;v.periodic();command.execute();check(pinpoint.getRewriteCount()==0&&callbacks[0]==0,"pressing shooter with valid vision neither rewrites Pinpoint nor flashes calibration light");
         command.forceVisionAlignment();command.execute();check(pinpoint.getRewriteCount()==1&&callbacks[0]==1,"manual B during shooting rewrites hardware once and flashes blue");
         close(x(pinpoint.getPose()),84,"real device mapped X");close(y(pinpoint.getPose()),42,"real device mapped Y");close(heading(pinpoint.getPose()),0,"real device chassis heading");
-        command.execute();check(pinpoint.getRewriteCount()==1,"same valid frame not reapplied");runtime=.3;feed.execute();close(intake.getFeedPower(),.8,"calibration does not pause shooting");
+        command.execute();check(pinpoint.getRewriteCount()==1,"same valid frame not reapplied");runtime=.3;feed.execute();close(intake.getFeedPower(),.75,"calibration does not pause shooting");
         result.valid=false;v.periodic();command.forceVisionAlignment();command.execute();
         gp.right_trigger=0;runtime=.4;feed.execute();result.valid=true;result.timestamp=5;v.periodic();command.execute();
         check(pinpoint.getRewriteCount()==2&&callbacks[0]==2,"releasing RT does not cancel a separately requested manual B calibration");

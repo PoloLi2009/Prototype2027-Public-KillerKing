@@ -10,12 +10,12 @@ MOCKS = {'HardwareMap.java': 'package com.qualcomm.robotcore.hardware;\nimport j
 with tempfile.TemporaryDirectory(prefix='killerking-vision-test-') as directory:
     temp = Path(directory)
     cp = [str(temp), str(CLASSES)]
-    for group, artifact, version in [('org.ftclib.ftclib','core','2.1.1'), ('org.firstinspires.ftc','RobotCore','12.0.0'), ('org.firstinspires.ftc','Hardware','12.0.0'), ('com.acmerobotics.dashboard','dashboard','0.5.1')]:
+    for group, artifact, version in [('org.ftclib.ftclib','core','2.1.1'), ('org.firstinspires.ftc','RobotCore','12.0.0'), ('org.firstinspires.ftc','Hardware','12.0.0'), ('com.acmerobotics.slothboard','dashboard','0.3.2+0.6.0')]:
         package = next((CACHE/group/artifact/version).rglob('*.aar'))
         jar = temp / (group + '-' + artifact + '.jar')
         with zipfile.ZipFile(package) as archive: jar.write_bytes(archive.read('classes.jar'))
         cp.append(str(jar))
-    cp.append(str(next((CACHE/'com.acmerobotics.dashboard/core/0.5.1').rglob('core-0.5.1.jar'))))
+    cp.append(str(next((CACHE/'com.acmerobotics.slothboard/core/0.3.2+0.6.0').rglob('core-0.3.2+0.6.0.jar'))))
     sdk = Path(os.environ.get('ANDROID_HOME', str(Path.home()/'Library/Android/sdk')))
     cp.append(str(sdk/'platforms/android-34/android.jar'))
     files = []

@@ -38,10 +38,10 @@ public final class ShooterAutoTuner extends CommandOpMode {
         new Turret(hardwareMap); // Fixed center: aim the robot manually before starting a trial.
         telemetry.addLine("真实射球自动调参：每轮装相同数量，建议四颗；云台固定中位，请手动摆车瞄准");
         telemetry.addLine("START 后 LT 进球 / LB 吐球 / A 射一轮 / B 取消 / X 飞轮开关 / Y 结束选优");
-        telemetry.addLine("Dashboard Config: ShooterLiveTuningConstants（仅 INIT 修改，START 时锁定）");
+        telemetry.addLine("Dashboard Config: ShooterLiveTuningConstants，基准 P / F 用 ShooterDashboardConstants（仅 INIT 修改，START 时锁定）");
         telemetry.addData("测试 RPM / 基准 P / F","%.0f / %.6f / %.6f",ShooterLiveTuningConstants.TARGET_RPM,
-                ShooterLiveTuningConstants.BASE_P,ShooterLiveTuningConstants.BASE_F);
-        telemetry.addLine("五组参数，每组至少两轮有效实弹；可继续多轮，按 Y 后 A 导入 Dashboard 试射参数");
+                ShooterDashboardConstants.P,ShooterDashboardConstants.F);
+        telemetry.addLine("五组参数，每组至少两轮有效实弹；可继续多轮，按 Y 后 A 导入 Dashboard 参数（所有程序都会用）");
         telemetry.update();
     }
     @Override public void runOpMode() throws InterruptedException {
@@ -96,6 +96,8 @@ public final class ShooterAutoTuner extends CommandOpMode {
         TelemetryPacket packet=new TelemetryPacket();
         packet.put("TargetRPM",target); packet.put("RPM",shooter.getFilteredRpm());
         packet.put("RawRPM",shooter.getLastRawRpm()); packet.put("ErrorRPM",target-shooter.getFilteredRpm());
+        packet.put(ShooterConstants.GRAPH_AXIS_MIN_KEY,ShooterConstants.GRAPH_AXIS_MIN_RPM);
+        packet.put(ShooterConstants.GRAPH_AXIS_MAX_KEY,ShooterConstants.GRAPH_AXIS_MAX_RPM);
         packet.put("Output",shooter.getPower()); packet.put("TunerStage",tuning.getState()+": "+tuning.getMessage());
         packet.put("CandidateIndex",candidate.index+1); packet.put("ComparisonCycle",session.cycle());
         packet.put("CandidateP",candidate.p); packet.put("CandidateF",candidate.f);

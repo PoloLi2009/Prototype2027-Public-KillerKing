@@ -27,7 +27,10 @@ android {
 dependencies {
     implementation project(':FtcRobotController')
     implementation 'org.ftclib.ftclib:core:2.1.1'
-    implementation 'com.acmerobotics.dashboard:dashboard:0.5.1'
+    // FTC Dashboard 0.6.0 built for Sloth 0.3.2, which com.pedropathing:tuning brings in. Sloth runs TeamCode
+    // from its own class loader; the plain com.acmerobotics.dashboard edits another copy of the @Config
+    // classes, so web edits never reach the robot code. Keep the first version number equal to Sloth's.
+    implementation 'com.acmerobotics.slothboard:dashboard:0.3.2+0.6.0'
 }
 
 repositories { maven { url 'https://maven.brott.dev/' } }
