@@ -53,7 +53,7 @@ import java.util.function.Supplier;
  * Each volley has its own flywheel RPM.
  *
  * <p>Tips: the 4 preloads, shot from the start before 01, tip the CELL that starts upward (aimed at
- * (60, 60) from there). Then every pickup goes to the FAR CELL that came up, (60, 84): Garden (02),
+ * (60, 57) from there). Then every pickup goes to the FAR CELL that came up, (60, 87): Garden (02),
  * Far flower (04) and the near FLOWER (06), 12 balls for the 8 that tip 2 needs. Each step's start
  * time goes to RobotLog.
  */
@@ -64,13 +64,13 @@ public class Red2TipsAuto extends CommandOpMode {
     // that time (it held 3177 below its first point, 109.4 cm) at their distance, rounded to the 25 RPM
     // step. The TeleOp now uses a parabola (ShooterConstants.DISTANCE_RPM_*); these values did not follow.
     // 00 preload shot low at 3225 RPM. Raise its target by 50 RPM to 3275.
-    static final double PRELOAD_SHOT_RPM = ShooterConstants.INITIAL_RPM - 100; // 00: 49.5 in (126 cm) to (60, 60)
-    static final double GARDEN_SHOT_RPM = 3175;                           // 02: 40.7 in (103 cm) to (60, 84)
-    // 04 moved 10 cm toward the alliance wall: 45.9 in (116.5 cm), that table gave 3222.
-    static final double FAR_FLOWER_SHOT_RPM = 3225;                       // 04: 45.9 in (116.5 cm) to (60, 84)
+    static final double PRELOAD_SHOT_RPM = ShooterConstants.INITIAL_RPM - 100; // 00: 46.5 in (118 cm) to (60, 57)
+    static final double GARDEN_SHOT_RPM = 3175;                           // 02: 37.8 in (96 cm) to (60, 87)
+    // Before the 3 in aim shift, 04 was 116.5 cm from its aim point and the old table gave 3222 RPM.
+    static final double FAR_FLOWER_SHOT_RPM = 3225;                       // 04: 43.2 in (110 cm) to (60, 87)
     // 06 shoots from (49.02, 122.85) at 160 deg (turning from 180 along the path): the turret needs
-    // -146.4 deg, 13.6 deg inside its +/-160 deg travel. At 180 deg it would have needed -166.4.
-    static final double NEAR_FLOWER_SHOT_RPM = 3175;                      // 06: 41.3 in (105 cm) to (60, 84)
+    // -145.3 deg, 14.7 deg inside its +/-160 deg travel. At 180 deg it would have needed -165.3.
+    static final double NEAR_FLOWER_SHOT_RPM = 3175;                      // 06: 38.4 in (97 cm) to (60, 87)
     static final double RPM_TOLERANCE = 100;
     static final long RPM_STABLE_MS = 100;
 
@@ -226,7 +226,7 @@ public class Red2TipsAuto extends CommandOpMode {
 
     private Command autoRoutine() {
         return new SequentialCommandGroup(
-                // Tip 1: the 4 preloads from the start, before driving (turret aims at (60, 60)).
+                // Tip 1: the 4 preloads from the start, before driving (turret aims at (60, 57)).
                 shootPreload("00 Preload / start"),
 
                 // The Garden RPM is set before the pickup, so the intake runs on without a gap into 02.
@@ -242,7 +242,7 @@ public class Red2TipsAuto extends CommandOpMode {
                 withIntake(followToShot("04 Flower load / far", route.path404Flowerloadfar())),
                 shoot("04 Flower load / far", this::raiseScoopWhileFiring),
 
-                // The near (Side) FLOWER, carried back to a far spot: still (60, 84), like 02 and 04.
+                // The near (Side) FLOWER, carried back to a far spot: still (60, 87), like 02 and 04.
                 setRpm(NEAR_FLOWER_SHOT_RPM),
                 collectFromFlower("05 Near flower", slowFlowerApproach(route.path505NearFlower()), true),
                 leaveNearFlower(followToShot("06 Near flower load / far", route.path606Flowerloadnear())),

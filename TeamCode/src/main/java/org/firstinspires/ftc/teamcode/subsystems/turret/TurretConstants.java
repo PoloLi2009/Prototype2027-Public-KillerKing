@@ -18,7 +18,7 @@ public final class TurretConstants {
     // Field coordinates used by the turret's aim command.
     public static final double BLUE_TARGET_X_INCHES = 84.0;
     public static final double RED_TARGET_X_INCHES = 60.0;
-    public static final double LOW_TARGET_Y_INCHES = 60.0;
-    public static final double HIGH_TARGET_Y_INCHES = 84.0;
+    public static final double LOW_TARGET_Y_INCHES = 57.0;
+    public static final double HIGH_TARGET_Y_INCHES = 87.0;
     public static final double SWITCH_Y_INCHES = 72.0;
 }

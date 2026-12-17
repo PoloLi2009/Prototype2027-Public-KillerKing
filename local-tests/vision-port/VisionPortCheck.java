@@ -10,6 +10,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.*;
 import org.firstinspires.ftc.teamcode.commands.*;
 import org.firstinspires.ftc.teamcode.subsystems.pinpoint.Pinpoint;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
+import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.gate.Gate;
 import static org.firstinspires.ftc.teamcode.subsystems.vision.VisionPoseHistory.*;
@@ -100,17 +101,20 @@ public final class VisionPortCheck {
 
         // Exercise each independent source threshold, including exact boundaries.
         Pose2D center=pose(72,72,0);
-        double tenCmAxis=10/2.54/Math.sqrt(2);
-        check(thresholdCycle(center,pose(72+tenCmAxis,72+tenCmAxis,0))==null,"position exactly 10cm does not trigger");
-        check(thresholdCycle(center,pose(72+tenCmAxis+.01,72+tenCmAxis+.01,0))!=null,"position-only error over 10cm triggers");
+        // Move along the sight line so this tests only the position threshold.
+        double tx=TurretConstants.BLUE_TARGET_X_INCHES, ty=TurretConstants.HIGH_TARGET_Y_INCHES;
+        double ray=Math.atan2(ty-72,tx-72);
+        double tenCm=10/2.54;
+        check(thresholdCycle(center,pose(72+tenCm*Math.cos(ray),72+tenCm*Math.sin(ray),0))==null,"position exactly 10cm does not trigger");
+        check(thresholdCycle(center,pose(72+(tenCm+.01)*Math.cos(ray),72+(tenCm+.01)*Math.sin(ray),0))!=null,"position-only error over 10cm triggers");
         check(thresholdCycle(center,pose(72,72,-2))==null,"aim exactly 2 degrees does not trigger");
         check(thresholdCycle(center,pose(72,72,-2.01))!=null,"aim-only error over 2 degrees triggers below 15-degree heading gate");
-        Pose2D nearTarget=pose(83,83,0);
+        Pose2D nearTarget=pose(tx-1,ty-1,0);
         double r=Math.sqrt(2),angle=Math.toRadians(45+15);
-        Pose2D headingBoundary=pose(84-r*Math.cos(angle),84-r*Math.sin(angle),15);
+        Pose2D headingBoundary=pose(tx-r*Math.cos(angle),ty-r*Math.sin(angle),15);
         check(thresholdCycle(nearTarget,headingBoundary)==null,"heading exactly 15 degrees with matching aim does not trigger");
         angle=Math.toRadians(45+15.01);
-        Pose2D headingOnly=pose(84-r*Math.cos(angle),84-r*Math.sin(angle),15.01);
+        Pose2D headingOnly=pose(tx-r*Math.cos(angle),ty-r*Math.sin(angle),15.01);
         check(thresholdCycle(nearTarget,headingOnly)!=null,"heading-only error over 15 degrees triggers with matching aim and under 10cm");
         c=new VisionCalibration();c.update(0,center,null,null,0,0,false,true);
         for(int i=0;i<3;i++)check(c.update(.1+i*.03,pose(72,71.99,0),pose(72,72.01,0),frame(.09+i*.03,0,0,0),0,0,false,true)==null,
@@ -148,6 +152,19 @@ public final class VisionPortCheck {
         Map<String,Object> devices=new HashMap<>();devices.put("limelight",camera);devices.put("od",new GoBildaPinpointDriver());
         for(String n:new String[]{"s0","s00","s1","s2","s01"})devices.put(n,servo());devices.put("03",motor());devices.put("02",motor());
         HardwareMap hw=new HardwareMap(devices);Pinpoint pinpoint=new Pinpoint(hw,od);pinpoint.periodic();pinpoint.periodic();Turret turret=new Turret(hw);
+        // Exercise both sides of the selector, including Y exactly on the centerline.
+        for(boolean blue:new boolean[]{false,true}) {
+            double robotX=blue?124:20, yaw=blue?-90:90;
+            for(double robotY:new double[]{46,71.99,72,98}) {
+                Pose2D robot=pose(robotX,robotY,yaw);
+                TurretAimCommand aim=new TurretAimCommand(()->robot,()->blue,turret);
+                aim.execute();
+                double dx=(blue?84:60)-robotX, dy=(robotY<72?57:87)-robotY;
+                close(aim.getTargetDistanceCm(),Math.hypot(dx,dy)*2.54,"new Hive range");
+                close(turret.getOffsetDegrees(),wrap(Math.toDegrees(Math.atan2(dy,dx))-yaw+90),"new Hive bearing");
+            }
+        }
+        turret.setOffsetDegrees(0);
         v=new Vision(hw,Alliance.BLUE);result.timestamp=3;result.valid=false;final int[] callbacks={0};List<TelemetryPacket>packets=new ArrayList<>();
         Gamepad gp=new Gamepad();
         VisionUpdateCommand command=new VisionUpdateCommand(v,pinpoint,turret,()->callbacks[0]++,()->gp.right_trigger>.05,packets::add);

@@ -38,6 +38,8 @@ import org.firstinspires.ftc.teamcode.subsystems.vision.VisionConstants;
 import java.util.function.BooleanSupplier;
 
 public abstract class KillerKingTeleOp extends CommandOpMode {
+    private static final double MATCH_FIRE_FEED_POWER = 0.65;
+
     private final Alliance alliance;
     private final boolean tuneShooter;
     private Drive drive;
@@ -114,7 +116,7 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
 
         drive.setDefaultCommand(new DriveCommand(drive, gamepad1));
         feedCommand = new FeedCommand(intake, gate, gamepad1, this::getRuntime,
-                this::isShotLocked);
+                this::isShotLocked, tuneShooter ? IntakeConstants.FIRE_FEED_MOTOR_POWER : MATCH_FIRE_FEED_POWER);
         intake.setDefaultCommand(feedCommand);
         turretAimCommand = new TurretAimCommand(visionUpdateCommand::getAimPose, vision::isBlueAlliance, turret);
         turret.setDefaultCommand(turretAimCommand);

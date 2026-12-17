@@ -17,6 +17,7 @@ public final class FeedCommand extends CommandBase {
     private final Gamepad gamepad;
     private final DoubleSupplier runtime;
     private final BooleanSupplier shotLocked;
+    private final double fireFeedPower;
     private double gateOpenedAt;
     private boolean waitForRtRelease;
     private boolean wasFiring;
@@ -24,11 +25,17 @@ public final class FeedCommand extends CommandBase {
 
     public FeedCommand(Intake intake, Gate gate, Gamepad gamepad, DoubleSupplier runtime,
                        BooleanSupplier shotLocked) {
+        this(intake, gate, gamepad, runtime, shotLocked, IntakeConstants.FIRE_FEED_MOTOR_POWER);
+    }
+
+    public FeedCommand(Intake intake, Gate gate, Gamepad gamepad, DoubleSupplier runtime,
+                       BooleanSupplier shotLocked, double fireFeedPower) {
         this.intake = intake;
         this.gate = gate;
         this.gamepad = gamepad;
         this.runtime = runtime;
         this.shotLocked = shotLocked;
+        this.fireFeedPower = fireFeedPower;
         addRequirements(intake, gate);
     }
 
@@ -63,7 +70,7 @@ public final class FeedCommand extends CommandBase {
         double feedPower = IntakeConstants.FEED_MOTOR_POWER;
         if (firing) {
             intakePower = IntakeConstants.FIRE_INTAKE_MOTOR_POWER;
-            feedPower = IntakeConstants.FIRE_FEED_MOTOR_POWER;
+            feedPower = fireFeedPower;
             // Only the mechanical gate opening time remains; vision and RPM never gate feeding.
             if (now - gateOpenedAt >= GateConstants.PRE_OPEN_SECONDS) direction = 1;
         } else if (intaking) {
