@@ -73,6 +73,10 @@ public final class ShooterDashboardTuning extends CommandOpMode {
         telemetry.addData("TargetRPM", shooter.getTargetRpm());
         telemetry.addData("RPM", shooter.getFilteredRpm());
         telemetry.addData("RawRPM", shooter.getLastRawRpm());
+        double port01TicksPerSecond = shooter.readPort01EncoderVelocity();
+        telemetry.addData(ShooterConstants.PORT01_ENCODER_KEY, port01TicksPerSecond);
+        telemetry.addData(ShooterConstants.PORT01_ENCODER_KEY + " RPM",
+                port01TicksPerSecond * 60.0 / ShooterConstants.PORT01_ENCODER_TICKS_PER_REVOLUTION);
         telemetry.addData("ErrorRPM", shooter.getTargetRpm() - shooter.getFilteredRpm());
         telemetry.addData("Output", shooter.getPower());
         telemetry.addData("飞轮开关 (A/叉)", shooter.isFlywheelEnabled() ? "开启" : "关闭");

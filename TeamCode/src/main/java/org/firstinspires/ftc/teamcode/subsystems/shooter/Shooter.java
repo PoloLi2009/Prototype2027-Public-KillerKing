@@ -28,6 +28,9 @@ public final class Shooter extends SubsystemBase {
     private double fixedRpm = ShooterConstants.INITIAL_RPM;
     private double rpmTrim;
     private boolean distanceRpmEnabled;
+    private final DistanceRpmTarget distanceTarget = new DistanceRpmTarget();
+    private double lastDistanceBaseRpm = Double.NaN;
+    private double requestedRpm = ShooterConstants.INITIAL_RPM;
     private double filteredRpm;
     private boolean filterPrimed;                 // false until the first update after startControl()
     private double lastRawRpm;
@@ -86,6 +89,8 @@ public final class Shooter extends SubsystemBase {
 
     public void startControl(double now) {
         lastTime = now;
+        distanceTarget.reset(targetRpm);
+        lastDistanceBaseRpm = Double.NaN;
         resetFeedback();
         filterPrimed = false;                             // start the filter at the first reading
         readyToFeed = false;
@@ -99,6 +104,7 @@ public final class Shooter extends SubsystemBase {
             double adjustedRpm = Range.clip(targetRpm + change, ShooterConstants.MIN_RPM, ShooterConstants.MAX_RPM);
             rpmTrim += adjustedRpm - targetRpm;
             targetRpm = adjustedRpm;
+            distanceTarget.reset(targetRpm); // Explicit D-pad trim keeps its immediate 25 RPM response.
         } else {
             fixedRpm = Range.clip(fixedRpm + change, ShooterConstants.MIN_RPM, ShooterConstants.MAX_RPM);
         }
@@ -106,6 +112,8 @@ public final class Shooter extends SubsystemBase {
 
     public void toggleDistanceRpm() {
         distanceRpmEnabled = !distanceRpmEnabled;
+        distanceTarget.reset(targetRpm);
+        lastDistanceBaseRpm = Double.NaN;
         resetFeedback();
     }
 
@@ -124,6 +132,9 @@ public final class Shooter extends SubsystemBase {
         return targetRpm;
     }
 
+    /** Unsmooth distance-curve request, for comparison with the target actually passed to PIDF. */
+    public double getRequestedRpm() { return requestedRpm; }
+
     public double getFilteredRpm() {
         return filteredRpm;
     }
@@ -132,15 +143,20 @@ public final class Shooter extends SubsystemBase {
         if (!fixedGains) {
             readDashboardGains();
         }
-        if (distanceRpmEnabled) {
-            double baseRpm = Double.isFinite(hiveDistanceCm) ? rpmForDistance(hiveDistanceCm) : fixedRpm;
-            targetRpm = Range.clip(baseRpm + rpmTrim, ShooterConstants.MIN_RPM, ShooterConstants.MAX_RPM);
-        } else {
-            targetRpm = fixedRpm;
-        }
-
-        double dt = Math.max(now - lastTime, ShooterConstants.MIN_CONTROL_DT_SECONDS);
+        double elapsed = now - lastTime;
+        double dt = Math.max(elapsed, ShooterConstants.MIN_CONTROL_DT_SECONDS);
         lastTime = now;
+        if (distanceRpmEnabled) {
+            if (Double.isFinite(hiveDistanceCm) && hiveDistanceCm >= 0) {
+                lastDistanceBaseRpm = rpmForDistance(hiveDistanceCm);
+            }
+            // A brief loss of distance must not bounce between the curve and the fixed target.
+            double baseRpm = Double.isFinite(lastDistanceBaseRpm) ? lastDistanceBaseRpm : fixedRpm;
+            requestedRpm = Range.clip(baseRpm + rpmTrim, ShooterConstants.MIN_RPM, ShooterConstants.MAX_RPM);
+            targetRpm = distanceTarget.update(requestedRpm, elapsed);
+        } else {
+            targetRpm = requestedRpm = fixedRpm;
+        }
 
         double rawRpm = readRawRpm();
         lastRawRpm = rawRpm;
@@ -263,6 +279,11 @@ public final class Shooter extends SubsystemBase {
     /** Reads the flywheel encoder now. updateControl() reads it itself every loop. */
     public double readRawRpm() {
         return encoderMotor.getVelocity() * 60.0 / ShooterConstants.TICKS_PER_REVOLUTION;
+    }
+
+    /** Raw signed ticks/s at port 01. Only diagnostics read it; flywheel feedback stays on 00. */
+    public double readPort01EncoderVelocity() {
+        return followerMotor.getVelocity();
     }
 
     /** The unfiltered RPM read by the last updateControl(). */
@@ -391,6 +412,7 @@ public final class Shooter extends SubsystemBase {
         if (distanceRpmEnabled) {
             // The D-pad ← / → offset added to the distance table (0 = the table as measured).
             telemetry.addData("Shooter RPM 微调", "%+.0f", rpmTrim);
+            telemetry.addData("距离曲线原始 / 平滑目标 RPM", "%.0f / %.0f", requestedRpm, targetRpm);
         }
         telemetry.addData("Shooter 实际 RPM", "%.0f", filteredRpm);
         telemetry.addData("Shooter 功率", "%.3f", power);

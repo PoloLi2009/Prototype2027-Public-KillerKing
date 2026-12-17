@@ -10,6 +10,8 @@ import com.acmerobotics.dashboard.message.Message;
 import com.acmerobotics.dashboard.message.redux.SaveConfig;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.commands.ShooterCommand;
+import org.firstinspires.ftc.teamcode.commands.ShooterTelemetryCommand;
+import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
 import org.firstinspires.ftc.teamcode.commands.ShooterDashboardCommand;
 import org.firstinspires.ftc.teamcode.commands.ShooterLiveTuningCommand;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
@@ -82,7 +84,7 @@ public final class ShooterTuningCheck {
    if(m.getName().equals("addData")&&a[0].equals("P / I / D / F"))shown[0]=String.format(Locale.US,(String)a[1],(Object[])a[2]);return null;}));
   return shown[0];
  }
- static double distanceRpm(Shooter shooter,double cm){time+=.02;shooter.updateControl(time,cm);return shooter.getTargetRpm();}
+ static double distanceRpm(Shooter shooter,double cm){time+=.02;shooter.updateControl(time,cm);return shooter.getRequestedRpm();}
  /** TeleOp distance mode: the target follows the parabola fitted to the five measured shots of 2026-12-16. */
  static void distanceCurveCheck(){
   Shooter shooter=new Rig().shooter;shooter.setTargetRpm(3375);shooter.toggleDistanceRpm();
@@ -101,7 +103,41 @@ public final class ShooterTuningCheck {
   close(distanceRpm(shooter,250),distanceRpm(shooter,158),"farther than measured holds the far end");
   double plain=distanceRpm(shooter,140);shooter.adjustRpm(1);
   close(distanceRpm(shooter,140),plain+ShooterConstants.RPM_STEP,"gamepad trim is added to the curve");
-  shooter.adjustRpm(-1);close(distanceRpm(shooter,Double.NaN),3375,"no pose uses the fixed RPM");
+  shooter.adjustRpm(-1);double lastValid=distanceRpm(shooter,140);close(distanceRpm(shooter,Double.NaN),lastValid,"lost distance holds the last valid curve value");
+ }
+ static void targetShapingCheck(){
+  DistanceRpmTarget target=new DistanceRpmTarget();target.reset(3400);
+  for(int i=0;i<100;i++)close(target.update(3400+(i%2==0?3:-3),.02),3400,"small target noise ignored");
+  double previous=3400;
+  for(int i=0;i<150;i++){double current=target.update(3550,.02);ok(current>=previous-1e-8&&current<=3550,"rising filtered target is monotonic without overshoot");previous=current;}
+  ok(Math.abs(previous-3550)<8.1,"large change converges within target hysteresis");
+  for(int i=0;i<150;i++){double current=target.update(3425,.02);ok(current<=previous+1e-8&&current>=3425,"falling filtered target is monotonic without overshoot");previous=current;}
+  ok(Math.abs(previous-3425)<8.1,"falling target reaches requested range");
+  target.reset(3400);ok(target.update(3550,.02)>3406,"rise no longer has a 300 RPM/s cap");
+  target.reset(3550);ok(target.update(3400,.02)<3546,"fall no longer has a 200 RPM/s cap");
+  target.reset(3400);close(target.update(5000,5),3400+5/(.2+5)*1600,"filter uses true elapsed time without a capped time step");
+  double held=target.update(Double.NaN,.02);close(target.update(3000,0),held,"zero interval holds target");close(target.update(3000,-1),held,"reversed time holds target");
+  Shooter shooter=new Rig().shooter;shooter.setTargetRpm(3375);shooter.toggleDistanceRpm();double before=shooter.getTargetRpm();time+=.02;shooter.updateControl(time,158);
+  ok(shooter.getTargetRpm()-before>6,"actual PID target no longer has distance slew limit");ok(shooter.getRequestedRpm()>shooter.getTargetRpm(),"Dashboard distinguishes requested curve from applied target");
+  double raw=shooter.getRequestedRpm();for(int i=0;i<50;i++){time+=.02;shooter.updateControl(time,Double.NaN);close(shooter.getRequestedRpm(),raw,"invalid distance does not switch to fixed target");}
+  before=shooter.getTargetRpm();shooter.adjustRpm(1);close(shooter.getTargetRpm(),before+25,"explicit manual trim remains immediate");
+  shooter.toggleDistanceRpm();shooter.setTargetRpm(2500);time+=.02;shooter.updateControl(time,158);close(shooter.getTargetRpm(),2500,"fixed and autonomous targets bypass shaping");
+  shooter.toggleFlywheel();time+=.02;shooter.updateControl(time,158);close(shooter.getPower(),0,"off still stops motor immediately");
+ }
+ static void port01EncoderCheck() throws Exception {
+  Motor encoder=new Motor(),follower=new Motor();encoder.rpm=1000;follower.rpm=1800;
+  Shooter shooter=new Shooter(new HardwareMap(Map.of("00",encoder.proxy(),"01",follower.proxy())));
+  encoder.power=-.2;follower.power=.2;
+  Field data=TelemetryPacket.class.getDeclaredField("data");data.setAccessible(true);
+  for(int sign:new int[]{1,-1}){
+   follower.rpm=sign*1800;
+   TelemetryPacket packet=new TelemetryPacket();ShooterTelemetryCommand.addPort01Encoder(packet,shooter);
+   Map<?,?> values=(Map<?,?>)data.get(packet);
+   close(Double.parseDouble(values.get("01 motor encoder").toString()),sign*840,"01 graph reads signed ticks from follower encoder");
+   close(Double.parseDouble(values.get("01 motor encoder RPM").toString()),sign*840*60/ShooterConstants.PORT01_ENCODER_TICKS_PER_REVOLUTION,"01 RPM uses its independent conversion");
+   close(shooter.readRawRpm(),1000,"01 diagnostic cannot replace 00 feedback");
+   close(encoder.power,-.2,"01 display does not write 00 power");close(follower.power,.2,"01 display does not write 01 power");
+  }
  }
  static void webEditCheck(){
   ShooterDashboardConstants.P=0;ShooterDashboardConstants.I=0;ShooterDashboardConstants.D=0;ShooterDashboardConstants.F=.0001;
@@ -135,8 +171,10 @@ public final class ShooterTuningCheck {
   time=.152;matchCommand.execute();close(matchFollower.power,.8,"gamepad step changes motor power next loop");
   Motor nextFollower=new Motor();Shooter next=new Shooter(new HardwareMap(Map.of("00",new Motor().proxy(),"01",nextFollower.proxy())));next.setTargetRpm(2000);next.startControl(.152);next.updateControl(.154,Double.NaN);close(nextFollower.power,.8,"the next OpMode keeps the changed gains");
   next.setGains(0,0,0,.0001);ShooterDashboardConstants.F=.0004;next.updateControl(.156,Double.NaN);close(nextFollower.power,.2,"tuner candidate gains ignore Dashboard edits");
+  port01EncoderCheck();
   webEditCheck();
   distanceCurveCheck();
+  targetShapingCheck();
   ShooterLiveTuningConstants.TARGET_RPM=2000;ShooterDashboardConstants.P=.0011;ShooterDashboardConstants.F=.00021;ShooterTuningSession.Settings captured=ShooterTuningSession.Settings.capture();close(captured.p,.0011,"tuner baseline P is the shared P");close(captured.f,.00021,"tuner baseline F is the shared F");
 
   shooter.toggleFlywheel();time=.16;command.execute();close(follower.power,0,"flywheel off overrides dashboard PIDF");command.end(false);close(encoder.power,0,"cancel stops flywheel");

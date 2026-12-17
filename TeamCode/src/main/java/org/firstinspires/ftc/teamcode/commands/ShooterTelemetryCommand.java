@@ -26,11 +26,22 @@ public final class ShooterTelemetryCommand extends CommandBase {
         nextPublish = now + ShooterConstants.DASHBOARD_PERIOD_SECONDS;
         TelemetryPacket packet = new TelemetryPacket();
         packet.put("TargetRPM", shooter.getTargetRpm());
+        packet.put("RequestedRPM", shooter.getRequestedRpm());
         packet.put("RPM", shooter.getFilteredRpm());
         packet.put("RawRPM", shooter.getLastRawRpm());
+        addPort01Encoder(packet, shooter);
         packet.put("ErrorRPM", shooter.getTargetRpm() - shooter.getFilteredRpm());
+        packet.put("Output", shooter.getPower());
         packet.put(ShooterConstants.GRAPH_AXIS_MIN_KEY, ShooterConstants.GRAPH_AXIS_MIN_RPM);
         packet.put(ShooterConstants.GRAPH_AXIS_MAX_KEY, ShooterConstants.GRAPH_AXIS_MAX_RPM);
         FtcDashboard.getInstance().sendTelemetryPacket(packet);
     }
+    /** Same sample for the raw port value and the optional, separately calibrated RPM conversion. */
+    public static void addPort01Encoder(TelemetryPacket packet, Shooter shooter) {
+        double ticksPerSecond = shooter.readPort01EncoderVelocity();
+        packet.put(ShooterConstants.PORT01_ENCODER_KEY, ticksPerSecond);
+        packet.put(ShooterConstants.PORT01_ENCODER_KEY + " RPM",
+                ticksPerSecond * 60.0 / ShooterConstants.PORT01_ENCODER_TICKS_PER_REVOLUTION);
+    }
+
 }

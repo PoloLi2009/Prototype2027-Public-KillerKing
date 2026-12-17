@@ -28,7 +28,10 @@ public final class ShooterDashboardConstants {
     // P 0.008 / F 0.00015 tuned live by the user on 2026-12-16 (the real-shot tuner gave 0.00175 / 0.00018).
     // Measured that day in Blue Tuning at target 3375, about 12.5 V running: holds 3366 RPM, standard
     // deviation about 14, 3450 at most while spinning up. With P 0.00225: F 0.0005 held 3814, F 0.00018 3368.
-    public static double P = 0.008;
+    // 2026-12-17: target is steady but both speed traces fluctuate 25-50 RPM at idle.
+    // P 0.004 improved the reported behavior but output still moves between 0.6x and 0.7x.
+    // Try P 0.002 to halve sensitivity again; steady error and loaded recovery need robot checks.
+    public static double P = 0.002;
     public static double I = 0.0;
     public static double D = 0.0;
     public static double F = 0.00015;

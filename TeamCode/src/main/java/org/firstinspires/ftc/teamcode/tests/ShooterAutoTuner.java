@@ -7,6 +7,7 @@ import com.arcrobotics.ftclib.command.CommandOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 import org.firstinspires.ftc.teamcode.commands.ShooterLiveTuningCommand;
+import org.firstinspires.ftc.teamcode.commands.ShooterTelemetryCommand;
 import org.firstinspires.ftc.teamcode.subsystems.gate.Gate;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.*;
@@ -95,6 +96,7 @@ public final class ShooterAutoTuner extends CommandOpMode {
         telemetry.update();
         TelemetryPacket packet=new TelemetryPacket();
         packet.put("TargetRPM",target); packet.put("RPM",shooter.getFilteredRpm());
+        ShooterTelemetryCommand.addPort01Encoder(packet, shooter);
         packet.put("RawRPM",shooter.getLastRawRpm()); packet.put("ErrorRPM",target-shooter.getFilteredRpm());
         packet.put(ShooterConstants.GRAPH_AXIS_MIN_KEY,ShooterConstants.GRAPH_AXIS_MIN_RPM);
         packet.put(ShooterConstants.GRAPH_AXIS_MAX_KEY,ShooterConstants.GRAPH_AXIS_MAX_RPM);

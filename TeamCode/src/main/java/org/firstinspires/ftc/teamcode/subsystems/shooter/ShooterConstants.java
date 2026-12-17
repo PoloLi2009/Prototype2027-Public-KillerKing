@@ -12,6 +12,9 @@ public final class ShooterConstants {
     public static final DcMotor.Direction ENCODER_MOTOR_DIRECTION = DcMotor.Direction.FORWARD;
 
     public static final double TICKS_PER_REVOLUTION = 28.0;
+    // The encoder plugged into 01 is an independent sensor, not flywheel PID feedback.
+    public static final String PORT01_ENCODER_KEY = "01 motor encoder";
+    public static final double PORT01_ENCODER_TICKS_PER_REVOLUTION = 28.0;
     public static final double INITIAL_RPM = 3375;
     public static final double MIN_RPM = 0.0;
     public static final double MAX_RPM = 6000;
@@ -27,6 +30,9 @@ public final class ShooterConstants {
     // loop time. Longer smooths the readout but makes volleys worse (each ball's dip is seen later).
     public static final double FILTER_TIME_CONSTANT_SECONDS = 0.03;
     public static final double MIN_CONTROL_DT_SECONDS = 1e-4;
+    // Distance-mode target shaping, separate from the encoder feedback filter.
+    public static final double DISTANCE_TARGET_FILTER_SECONDS = 0.20;
+    public static final double DISTANCE_TARGET_DEADBAND_RPM = 8;
 
     // Measured-speed status for telemetry; it does not gate TeleOp feeding.
     public static final double FEED_START_RPM = 70;
