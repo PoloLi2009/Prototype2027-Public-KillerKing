@@ -47,12 +47,11 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
     private static final double GARDEN_SHOT_RPM = 3175;
     private static final double FAR_FLOWER_SHOT_RPM = 3225;
     private static final double NEAR_FLOWER_SHOT_RPM = 3175;
-    private static final double RPM_TOLERANCE = 100;
     private static final long VOLLEY_MS = 1000;
     private static final double FAR_SCOOP_BACKOFF_TIMEOUT_SECONDS = 2.0;
     private static final double FAR_SCOOP_LOWER_SECONDS = 0.10;
     private static final double FLOWER_TIMEOUT_SECONDS = 2.6;
-    private static final double SHOT_TIMEOUT_SECONDS = 4.8;
+    private static final double SHOT_LOG_INTERVAL_SECONDS = 0.20;
 
     private final Alliance alliance;
     private final String name;
@@ -159,7 +158,12 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
 
     private enum Stage {
         PRELOAD, GARDEN, BACK_OFF, RETURN, GARDEN_SHOT, FAR_SCOOP_CLEARANCE, FAR_SCOOP_LOWER, FAR_FLOWER, FAR_SHOT,
-        PARTNER, PARTNER_SHOT, SIDE_FLOWER, SIDE_SHOT, LINE_UP, PUSH, DONE, FAILED
+        PARTNER, PARTNER_SHOT, SIDE_FLOWER, SIDE_SHOT, LINE_UP, PUSH, DONE, FAILED;
+
+        boolean isShot() {
+            return this == PRELOAD || this == GARDEN_SHOT || this == FAR_SHOT
+                    || this == PARTNER_SHOT || this == SIDE_SHOT;
+        }
     }
 
     private static Stage after(Stage stage) {
@@ -173,7 +177,9 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
     private final class Routine extends CommandBase {
         private Stage stage;
         private Pose goal, pickupSpot, flowerContact, stillFrom;
-        private double entered, stillSince, rpmSince, contactSince, prefeedSince;
+        private final ThreeTipsShotGuard shotGuard = new ThreeTipsShotGuard();
+        private double entered, stillSince, contactSince, prefeedSince;
+        private double nextShotLog;
         private double gateOpened, feedStarted, invalidSince;
         private boolean pickupHeight, retreatTried, raiseScoopWhenClear;
         private Pose exitOrigin, retreatTarget;
@@ -197,7 +203,9 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
             stillFrom = null;
             exitOrigin = retreatTarget = null;
             retreatTried = false;
-            rpmSince = contactSince = gateOpened = feedStarted = -1;
+            shotGuard.reset();
+            nextShotLog = entered;
+            contactSince = gateOpened = feedStarted = -1;
             RobotLog.ii(name, "%.2f s %s", entered, step);
             Pose p = follower.pose();
             switch (next) {
@@ -298,7 +306,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
         }
 
         private void prefeed() {
-            if (prefeedSince >= 0) return;
+            if (prefeedSince >= 0 || shotGuard.paused()) return;
             gate.setOpen(false);
             intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.FEED_MOTOR_POWER);
             prefeedSince = clock.seconds();
@@ -318,12 +326,15 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                 return;
             }
             Pose p = follower.pose();
+            boolean expired = stage.isShot() && gateOpened < 0
+                    && ThreeTipsShotGuard.expired(now - entered, stage == Stage.PRELOAD);
             if (!validPose(p)) {
                 follower.drivetrain.stop();
                 stillFrom = null;
-                rpmSince = contactSince = -1;
+                shotGuard.resetSamples();
+                contactSince = -1;
                 if (invalidSince < 0) invalidSince = now;
-                if (gateOpened >= 0 || now - invalidSince >= 0.25) fail("lost pose");
+                if (expired || gateOpened >= 0 || now - invalidSince >= 0.25) fail("lost pose");
                 return;
             }
             invalidSince = -1;
@@ -333,14 +344,19 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
             }
             if (raiseScoopWhenClear && scoopClear(p)) raiseScoop();
             double off = distance(p, goal);
+            if (stage.isShot()) {
+                // Never start a retreat or restart prefeed at the shot deadline.
+                if (gateOpened < 0 && !expired) {
+                    if (handleBlockedExit(now, p)) {
+                        shotGuard.resetSamples();
+                        return;
+                    }
+                    if (off < 40) prefeed();
+                }
+                shoot(now, p, off);
+                return;
+            }
             switch (stage) {
-                case PRELOAD:
-                case GARDEN_SHOT:
-                case FAR_SHOT:
-                case PARTNER_SHOT:
-                case SIDE_SHOT:
-                    shoot(now, p, off);
-                    break;
                 case GARDEN:
                 case RETURN:
                 case PARTNER:
@@ -414,27 +430,44 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                 }
                 return;
             }
-            if (handleBlockedExit(now, p)) return;
-            if (off < 40) prefeed();
-            boolean rpmReady = Math.abs(shooter.getTargetRpm() - shooter.getFilteredRpm()) <= RPM_TOLERANCE;
-            if (!rpmReady) rpmSince = -1;
-            else if (rpmSince < 0) rpmSince = now;
+            double target = shooter.getTargetRpm();
+            double rpm = shooter.getFilteredRpm();
+            double heading = angleError(p, goal);
             boolean aimed = !turretAim.isInDeadZone() && Double.isFinite(turretAim.getTargetDistanceCm())
                     && Math.abs(turret.getEstimatedOffsetDegrees(System.nanoTime() / 1e9) - turret.getOffsetDegrees()) <= 2;
-            boolean ready = off <= 1.25 && angleError(p, goal) <= 5 && now - stillSince >= 0.10
-                    && rpmSince >= 0 && now - rpmSince >= 0.10 && aimed;
-            if (ready && prefeedSince >= 0 && now - prefeedSince >= 1) {
+            ThreeTipsShotGuard.Action action = shotGuard.update(now, now - entered, stage == Stage.PRELOAD,
+                    prefeedSince, target, rpm, off, heading, now - stillSince, aimed);
+            if (action == ThreeTipsShotGuard.Action.PAUSE_FEED) {
+                // Keep prefeedSince: this volley has already completed its minimum feed.
+                // stopFeed() would erase it and invalidate the completed prefeed.
+                intake.stop();
+                gate.setOpen(false);
+                step = stage.name() + " / FEED PAUSED";
+            }
+            if (action == ThreeTipsShotGuard.Action.TIMEOUT) {
+                fail(String.format("shot not ready: error %.1f in, heading error %.1f deg, RPM %.0f, "
+                                + "target %.0f raw %.0f output %.3f still %.2f s aimed %b paused %b",
+                        off, heading, rpm, target, shooter.getLastRawRpm(), shooter.getPower(),
+                        now - stillSince, aimed, shotGuard.paused()));
+                return;
+            }
+            if (now >= nextShotLog || action != ThreeTipsShotGuard.Action.WAIT) {
+                RobotLog.ii(name, "%.2f s %s %s target %.0f RPM %.0f raw %.0f output %.3f "
+                                + "intake %.2f feed %.2f off %.2f heading %.1f still %.2f aimed %b",
+                        now, stage.name(), action.name(), target, rpm, shooter.getLastRawRpm(), shooter.getPower(),
+                        intake.getIntakePower(), intake.getFeedPower(), off, heading, now - stillSince, aimed);
+                nextShotLog = now + SHOT_LOG_INTERVAL_SECONDS;
+            }
+            if (action == ThreeTipsShotGuard.Action.OPEN) {
+                step = stage.name();
                 RobotLog.ii(name, "%s gate open at %.2f s, %.2f in off, %.1f cm, %.0f RPM", step, now, off,
-                        turretAim.getTargetDistanceCm(), shooter.getFilteredRpm());
+                        turretAim.getTargetDistanceCm(), rpm);
                 intake.stop();
                 gate.setOpen(true);
                 // The scoop goes up with the volley, or on the way to the next stop if it is still over the FLOWER.
                 if (scoopClear(p)) raiseScoop();
                 else raiseScoopWhenClear = true;
                 gateOpened = now;
-            } else if (now - entered > (stage == Stage.PRELOAD ? 3.0 : SHOT_TIMEOUT_SECONDS)) {
-                fail(String.format("shot not ready: error %.1f in, heading error %.1f deg, RPM %.0f", off,
-                        angleError(p, goal), shooter.getFilteredRpm()));
             }
         }
 
@@ -476,7 +509,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
         }
 
         private void fail(String reason) {
-            lastTimeout = step + " / " + reason;
+            lastTimeout = stage.name() + " / " + reason;
             RobotLog.ww(name, "%.2f s %s, %d completed volleys", clock.seconds(), lastTimeout, volleys);
             stopFeed();
             begin(Stage.FAILED);
