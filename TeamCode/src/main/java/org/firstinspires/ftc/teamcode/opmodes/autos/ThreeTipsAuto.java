@@ -3,21 +3,16 @@ package org.firstinspires.ftc.teamcode.opmodes.autos;
 import com.arcrobotics.ftclib.command.Command;
 import com.arcrobotics.ftclib.command.CommandBase;
 import com.arcrobotics.ftclib.command.CommandOpMode;
-import org.firstinspires.ftc.teamcode.subsystems.hivelights.HiveLights;
 import com.pedropathing.algorithm.ForesightConfig;
 import com.pedropathing.api.Paths;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
-import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
-import org.firstinspires.ftc.teamcode.subsystems.pinpoint.AutoEndPose;
-import org.firstinspires.ftc.teamcode.subsystems.pinpoint.PinpointConstants;
-import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
-import static org.firstinspires.ftc.teamcode.opmodes.autos.ThreeTipsAutoConstants.*;
+import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
-import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.commands.ShooterCommand;
 import org.firstinspires.ftc.teamcode.commands.TurretAimCommand;
@@ -25,27 +20,50 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.flowerscoop.FlowerScoop;
 import org.firstinspires.ftc.teamcode.subsystems.gate.Gate;
 import org.firstinspires.ftc.teamcode.subsystems.gate.GateConstants;
+import org.firstinspires.ftc.teamcode.subsystems.hivelights.HiveLights;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants;
+import org.firstinspires.ftc.teamcode.subsystems.pinpoint.AutoEndPose;
+import org.firstinspires.ftc.teamcode.subsystems.pinpoint.PinpointConstants;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
+import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
 
-/** Shared behavior of 3Tips3.0 (red/blue) and Auto4.0. Route, shot RPM and alliance are selected by the entry point. */
+/** Five volleys with partner pickup, then line up and push to park. */
 public abstract class ThreeTipsAuto extends CommandOpMode {
-    private final boolean blue;
+    @Autonomous(name = Red3Tips.NAME, group = "Auto", preselectTeleOp = "Red")
+    public static final class Red3Tips extends ThreeTipsAuto {
+        static final String NAME = "Red3Tips";
+        public Red3Tips() { super(Alliance.RED, NAME); }
+    }
+
+    @Autonomous(name = Blue3Tips.NAME, group = "Auto", preselectTeleOp = "Blue")
+    public static final class Blue3Tips extends ThreeTipsAuto {
+        static final String NAME = "Blue3Tips";
+        public Blue3Tips() { super(Alliance.BLUE, NAME); }
+    }
+
+    private static final double PRELOAD_SHOT_RPM = 3275;
+    private static final double GARDEN_SHOT_RPM = 3175;
+    private static final double FAR_FLOWER_SHOT_RPM = 3225;
+    private static final double NEAR_FLOWER_SHOT_RPM = 3175;
+    private static final double RPM_TOLERANCE = 100;
+    private static final long VOLLEY_MS = 1000;
+    private static final double FAR_SCOOP_BACKOFF_TIMEOUT_SECONDS = 2.0;
+    private static final double FAR_SCOOP_LOWER_SECONDS = 0.10;
+    private static final double FLOWER_TIMEOUT_SECONDS = 2.6;
+    private static final double SHOT_TIMEOUT_SECONDS = 4.8;
+
+    private final Alliance alliance;
     private final String name;
-    private final TipsRoute route;
+    private final AutoRoute.ThreeTips route;
     private AutoEndPose.Run poseHandoff;
     private GoBildaPinpointDriver pinpoint;
 
-    protected ThreeTipsAuto(boolean blue, String name) {
-        this(blue, name, new ThreeTipsRoute(blue));
-    }
-
-    ThreeTipsAuto(boolean blue, String name, TipsRoute route) {
-        this.blue = blue;
+    private ThreeTipsAuto(Alliance alliance, String name) {
+        this.alliance = alliance;
         this.name = name;
-        this.route = route;
+        this.route = new AutoRoute.ThreeTips(alliance == Alliance.BLUE);
     }
 
     private final ElapsedTime clock = new ElapsedTime();
@@ -72,14 +90,14 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
         flowerScoop = new FlowerScoop(hardwareMap);
         shooter = new Shooter(hardwareMap);
         turret = new Turret(hardwareMap);
-        turretAim = new TurretAimCommand(() -> fieldPose(follower.pose()), () -> blue, turret);
+        turretAim = new TurretAimCommand(() -> fieldPose(follower.pose()), () -> alliance == Alliance.BLUE, turret);
         shooterCommand = new ShooterCommand(shooter, this::getRuntime, turretAim::getTargetDistanceCm);
-        follower.setPose(route.start());
+        follower.setPose(route.start);
     }
 
     @Override
     public void runOpMode() throws InterruptedException {
-        poseHandoff = AutoEndPose.begin(blue ? Alliance.BLUE : Alliance.RED, name);
+        poseHandoff = AutoEndPose.begin(alliance, name);
         reset();
         Command routine = null;
         try {
@@ -90,8 +108,8 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                 return;
             }
             initialize();
-            Pose start = route.start();
-            telemetry.addData(name, "%s | Start (%.2f, %.2f) in, %.0f deg", blue ? "BLUE" : "RED", start.x(), start.y(), Math.IEEEremainder(Math.toDegrees(start.heading()), 360));
+            Pose start = route.start;
+            telemetry.addData(name, "%s | Start (%.2f, %.2f) in, %.0f deg", alliance, start.x(), start.y(), Math.IEEEremainder(Math.toDegrees(start.heading()), 360));
             telemetry.update();
             waitForStart();
             if (isStopRequested()) return;
@@ -128,7 +146,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
 
     private static Pose2D fieldPose(Pose p) {
         if (!validPose(p)) return null;
-        return new Pose2D(DistanceUnit.INCH, p.x() + 1.25, p.y() + 1.25, AngleUnit.RADIANS, p.heading());
+        return AutoEndPose.fromPedro(p);
     }
 
     private static double distance(Pose a, Pose b) {
@@ -141,13 +159,10 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
 
     private enum Stage {
         PRELOAD, GARDEN, BACK_OFF, RETURN, GARDEN_SHOT, FAR_SCOOP_CLEARANCE, FAR_SCOOP_LOWER, FAR_FLOWER, FAR_SHOT,
-        PARTNER, PARTNER_SHOT, SIDE_FLOWER, SIDE_SHOT, LINE_UP, PUSH, PARK, DONE, FAILED
+        PARTNER, PARTNER_SHOT, SIDE_FLOWER, SIDE_SHOT, LINE_UP, PUSH, DONE, FAILED
     }
 
-    /** Stages run in enum order, except the ones this route does not have. */
-    private Stage after(Stage stage) {
-        if (stage == Stage.GARDEN_SHOT && !route.backsOffBeforeFarScoop()) return Stage.FAR_FLOWER;
-        if (stage == Stage.SIDE_SHOT && route.parksInOnePath()) return Stage.PARK;
+    private static Stage after(Stage stage) {
         return Stage.values()[stage.ordinal() + 1];
     }
 
@@ -188,13 +203,13 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
             switch (next) {
                 case PRELOAD:
                     travelHeight();
-                    shooter.setTargetRpm(route.rpm.preload);
-                    goal = route.start();
+                    shooter.setTargetRpm(PRELOAD_SHOT_RPM);
+                    goal = route.start;
                     prefeed();
                     break;
                 case GARDEN:
                     travelHeight();
-                    shooter.setTargetRpm(route.rpm.garden);
+                    shooter.setTargetRpm(GARDEN_SHOT_RPM);
                     follow(route.gardenPickup());
                     break;
                 case BACK_OFF:
@@ -212,7 +227,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                 case FAR_SCOOP_CLEARANCE:
                     stopFeed();
                     flowerScoop.raise();
-                    shooter.setTargetRpm(route.rpm.farFlower);
+                    shooter.setTargetRpm(FAR_FLOWER_SHOT_RPM);
                     follow(route.farScoopClearance(p));
                     break;
                 case FAR_SCOOP_LOWER:
@@ -221,7 +236,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     flowerScoop.lower();
                     break;
                 case FAR_FLOWER:
-                    shooter.setTargetRpm(route.rpm.farFlower);
+                    shooter.setTargetRpm(FAR_FLOWER_SHOT_RPM);
                     flowerScoop.lower();
                     follow(route.farPickup(p));
                     break;
@@ -232,7 +247,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     break;
                 case PARTNER:
                     travelHeight();
-                    shooter.setTargetRpm(route.rpm.partner);
+                    shooter.setTargetRpm(NEAR_FLOWER_SHOT_RPM);
                     follow(route.partnerPickup(p));
                     break;
                 case PARTNER_SHOT:
@@ -241,7 +256,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     follow(route.partnerExit(p));
                     break;
                 case SIDE_FLOWER:
-                    shooter.setTargetRpm(route.rpm.sideFlower);
+                    shooter.setTargetRpm(NEAR_FLOWER_SHOT_RPM);
                     flowerScoop.lower();
                     follow(route.sidePickup(p));
                     break;
@@ -256,10 +271,6 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     break;
                 case PUSH:
                     follow(route.push());
-                    break;
-                case PARK:
-                    stopShooting();
-                    follow(route.park(p));
                     break;
                 case DONE:
                 case FAILED:
@@ -360,15 +371,6 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                         begin(Stage.DONE);
                     } else if (now - entered > 2.8) fail("push blocked");
                     break;
-                case PARK:
-                    // Being stopped by the partner is not a failure: wherever the push ends is the park.
-                    boolean parked = off <= 0.65 && angleError(p, goal) <= 3;
-                    if (parked || now - stillSince >= PARK_STALL_SECONDS || now - entered > PARK_TIMEOUT_SECONDS) {
-                        RobotLog.ii(name, "Park %s %.1f in from the goal, %d commanded volleys at %.2f s",
-                                parked ? "reached," : "stopped", off, volleys, now);
-                        begin(Stage.DONE);
-                    }
-                    break;
                 default: break;
             }
         }
@@ -394,7 +396,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                 if (flower) flowerContact = p;
                 if (stage == Stage.GARDEN) pickupSpot = p;
                 begin(after(stage));
-            } else if (now - entered > (flower ? route.flowerTimeoutSeconds() : stage == Stage.RETURN ? 1.25 : 4.0)) {
+            } else if (now - entered > (flower ? FLOWER_TIMEOUT_SECONDS : stage == Stage.RETURN ? 1.25 : 4.0)) {
                 fail("pickup timeout");
             }
         }
@@ -430,7 +432,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                 if (scoopClear(p)) raiseScoop();
                 else raiseScoopWhenClear = true;
                 gateOpened = now;
-            } else if (now - entered > (stage == Stage.PRELOAD ? 3.0 : route.shotTimeoutSeconds())) {
+            } else if (now - entered > (stage == Stage.PRELOAD ? 3.0 : SHOT_TIMEOUT_SECONDS)) {
                 fail(String.format("shot not ready: error %.1f in, heading error %.1f deg, RPM %.0f", off,
                         angleError(p, goal), shooter.getFilteredRpm()));
             }

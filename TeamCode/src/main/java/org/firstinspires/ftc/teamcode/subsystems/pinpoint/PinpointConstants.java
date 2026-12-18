@@ -27,7 +27,7 @@ public final class PinpointConstants {
     public static final Pose2D START_POSE = new Pose2D(DistanceUnit.INCH, START_X_INCHES,
             START_Y_INCHES, AngleUnit.DEGREES, START_HEADING_DEGREES);
 
-    // Red / Blue TeleOps start where Red2Tips1.0 / Blue2Tips1.0 park: the end of 07 Park, red
+    // Red / Blue TeleOps start where Red2Tips / Blue2Tips park: the end of 07 Park, red
     // (11.9513, 94.5223) and blue (129.5487, 46.9777) in Pedro inches, plus the Pedro-to-Pinpoint
     // shift (Pedro's field center is 70.75 in, Pinpoint's 72, so +1.25 in on X and Y). Headings are
     // the same in both frames: 07's reverse tangent at its end, 0.1337 deg (red) and 180.1337 (blue).

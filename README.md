@@ -224,28 +224,27 @@ LT、LB、B、X 中断的轮次不计分。未测到至少 60 RPM 的真实负�
 
 本地回归：构建 APK 后运行 `python3 local-tests/shooter/run.py`，用模拟电机验证真实控制参数、按键状态机、射球采样、无效轮次、均衡顺序与选优；本地测试不会连接或驱动机器人。
 
-## 自动程序（只保留当前版本）
+## 自动程序
 
-红蓝各保留一份两翻、三翻和停靠入口。旧红方三翻 1.0、2.0、视觉试验版及其路径和旧 Visualizer 文件已移除。
+在 Driver Station 的 Auto 组按联盟和打法选择。每种打法共用一个执行文件，均位于 `opmodes/autos/`。
 
-| 类型 | 红方 | 蓝方 | 当前状态 |
+| 打法 | 红方 | 蓝方 | 执行文件 |
 | --- | --- | --- | --- |
-| 2Tips | `Red2Tips1.0`：`Red2TipsAuto.java` / `Red2Tips_1_0.java` | `Blue2Tips1.0`：`Blue2TipsAuto.java` / `Blue2Tips_1_0.java` | 启用 |
-| 3Tips | `Red3Tips3.0`：`Red3TipsAuto.java` | `Blue3Tips3.0`：`Blue3TipsAuto.java` | 共用 `ThreeTipsAuto` / `ThreeTipsRoute`；红蓝均已启用 |
-| 4.0 | `Auto4.0`：`Red4Auto.java` / `Auto4Route.java` | 没有入口（路线类已支持镜像） | 启用，未上车实测；行为共用 `ThreeTipsAuto` |
-| 停靠 | `RedParkOnly`：`RedParkOnlyAuto.java` | `BlueParkOnly`：`BlueParkOnlyAuto.java` | 启用，共用 `ParkOnlyAuto.java` |
+| 两翻 | `Red2Tips` | `Blue2Tips` | `TwoTipsAuto.java` |
+| 三翻 | `Red3Tips` | `Blue3Tips` | `ThreeTipsAuto.java` |
+| 仅停靠 | `RedParkOnly` | `BlueParkOnly` | `ParkOnlyAuto.java` |
 
-红蓝三翻均为 3.0：共用红方状态机，蓝方按 Pedro 场地中心旋转 180°（x/y = 141.5 − 红方 x/y，朝向 +180°）。旧蓝方 1.0 和独立旧三翻路径类已删除。根目录保留 `Red3Tips3.0.pp.json` 作为 Visualizer 参考；实际运行路线由 `ThreeTipsRoute` 生成。所有自动程序已关闭彩虹灯。
+三套路径集中在 [AutoRoute.java](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/autos/AutoRoute.java)。修改红方点位后，蓝方会围绕 Pedro 场地中心旋转 180°，即 X 和 Y 分别用 141.5 减去原值，朝向加 180°。调发射转速和动作时序请改对应的执行文件。[红方三翻 Visualizer 导出](doc/Red3Tips.pp.json) 仅供参考，机器人运行时读取 Java 里的路径。自动期间关闭彩虹灯。
 
-自动使用 Pedro Pathing 3.0.2（`com.pedropathing:revhub` / `tuning`）。首次使用前运行 AutoTune（电脑连上 Control Hub 的 Wi-Fi，浏览器打开 http://192.168.43.1:10158），依次完成 Mecanum、Pinpoint、Foresight 三个流程，把导出的配置粘贴到 `pedro/Constants.java`。`foresightConfig` 为空时，自动只提示调参，不会驱动底盘。Mecanum 和 Pinpoint 的结果（2026-11-26）与现有配置一致：轮子为 goBILDA 4-bar，两个编码器均为 FORWARD；偏移保留实测的 (-48, -125) mm，没有采用 AutoTune 原地旋转估算的 (-68.5, -143.1) mm。Foresight 同一天跑了两次，`Constants` 里是第二次的结果：最高前进 83.7 in/s、最高横移 58.5 in/s（第一次横移时车头会转约 30°，只测到 21.8 in/s，已作废）。底盘有改动或者改了 `frontStrafeScale`，都要重跑 Foresight。
+自动使用 Pedro Pathing 3.0.2（`com.pedropathing:revhub` / `tuning`）。首次使用前运行 AutoTune（电脑连上 Control Hub 的 Wi-Fi，浏览器打开 http://192.168.43.1:10158），依次完成 Mecanum、Pinpoint、Foresight 三个流程，把导出的配置粘贴到 `pedro/Constants.java`。`foresightConfig` 为空时，自动只提示调参，不会驱动底盘。Mecanum 和 Pinpoint 的结果（2026-11-26）与现有配置一致：轮子为 goBILDA 4-bar，两个编码器均为 FORWARD；偏移保留实测的 (-48, -125) mm，没有采用 AutoTune 原地旋转估算的 (-68.5, -143.1) mm。Foresight 第二次标定测得最高前进 83.7 in/s、最高横移 58.5 in/s（第一次横移时车头会转约 30°，只测到 21.8 in/s，已作废）。`Constants` 中的纵向最大速度已手动调为 95 in/s，横向沿用第二次标定值。底盘有改动或者改了 `frontStrafeScale`，都要重跑 Foresight。
 
-### 两翻：`Red2Tips1.0` / `Blue2Tips1.0`
+### 两翻
 
-`Red2Tips1.0`（`opmodes/autos/Red2TipsAuto.java`）是留有容错的两翻：不用 Limelight、不分支、不用队友预装球。吸球、最后 12 in 慢速进 Flower、顶住停下算到达、到 Flower 后最多停 1.5 s、Garden 后退再回来吸球、Garden 吸完后 Intake 多转 1 s、射击前 Intake 和通道先转 1 s、自动射球送料 0.6 和 1200 ms，每轮分别设定飞轮转速。Far flower 的铲子在 04 射球时收起。05 起步时收铲，在预计接触近端 Flower 前 0.5 s 放铲；若低速接近，最迟在进入距终点 14 in 的可能卡停区时放铲，06 返程起步时立即收起，Intake 和通道继续转到车离开取球位置 6 in。RobotLog 标签为 `Red2Tips1.0`。
+两翻不用 Limelight、不分支、不用队友预装球。吸球、最后 12 in 慢速进 Flower、顶住停下算到达、到 Flower 后最多停 1.5 s、Garden 后退再回来吸球、Garden 吸完后 Intake 多转 1 s、射击前 Intake 和通道先转 1 s、自动射球送料 0.6 和 1200 ms，每轮分别设定飞轮转速。Far flower 的铲子在 04 射球时收起。05 起步时收铲，在预计接触近端 Flower 前 0.5 s 放铲；若低速接近，最迟在进入距终点 14 in 的可能卡停区时放铲，06 返程起步时立即收起，Intake 和通道继续转到车离开取球位置 6 in。RobotLog 标签与所选入口同名。
 
 红蓝两翻相同：每次吸球（Garden、Far flower、近端 Flower）结束、车开始开走的那一刻，Intake 高度从吸球高度 0.53 降到 0.5（`TRAVEL_LIFT_POSITION`），之后开往射击点和射球都在 0.5；下一次吸球开始时回到 0.53。Garden 的后退 5 cm 再回来属于吸球过程，仍是 0.53，回来吸满 0.5 s、真正开走时才降。日志会记一条 `pickup done, intake lowered to 0.50`。
 
-路线在 `opmodes/autos/Red2Tips_1_0.java`，是 2026-11-27 Pedro Visualizer 导出的原样（改了类名，并把起点设为 public），只有两个点改过：Far flower 点往里加深 5 cm（y 132.52 → 134.49），Far flower 射击点 04 往红方联盟墙移 10 cm（x 40.85 → 36.91，05 的起点跟着改）。01 去 Garden；02、04、06 有各自的远端射击点；05 去近端（Side）Flower，06 带着这 4 个球回到远端射击点；导出里 06 叫 Flowerloadnear，但射击点在远端。
+`AutoRoute.TwoTips` 沿用 Pedro Visualizer 的导出路线，其中两个点做过调整。Far flower 点往里加深 5 cm（y 132.52 → 134.49），Far flower 射击点 04 往红方联盟墙移 10 cm（x 40.85 → 36.91，05 的起点跟着改）。01 去 Garden；02、04、06 有各自的远端射击点；05 去近端（Side）Flower，06 带着这 4 个球回到远端射击点；导出里 06 叫 Flowerloadnear，但射击点在远端。
 
 | 射击 | 球 | CELL 与瞄点 (in) | 结果 |
 | --- | --- | --- | --- |
@@ -263,11 +262,11 @@ LT、LB、B、X 中断的轮次不计分。未测到至少 60 RPM 的真实负�
 
 四轮射击各有一个飞轮转速：`PRELOAD_SHOT_RPM`、`GARDEN_SHOT_RPM`、`FAR_FLOWER_SHOT_RPM`、`NEAR_FLOWER_SHOT_RPM`。下列转速沿用瞄点外移前的标定，文中厘米数为当时的距离。外移后的理论距离见上表。远端三轮用 3375 RPM 时打得过远，现在按手动程序当时的距离插值表在各自距离的值取整到 25 RPM：02（103 cm）3175、04（116.5 cm，往联盟墙移 10 cm 后）3225、06（105 cm）3175。当时（旧飞轮增益）的表从 109.4 cm 起，更近时手动程序也保持 3177，所以 02、06 用的是表的最低值。手动程序现在改用抛物线（见上面），同样距离要 3421–3426 RPM；这几个自动转速还没跟着改，要实车试射核对。起点预装球（126 cm）从 3225 提到 3275 RPM（默认 3375 减 100）。按 Visualizer 的速度估算，最早的路线走路约 14.8 s、停留约 3.1 s、四轮射击约 7.5 s，合计约 25 s；现在的路线总路程 404 in，比最早的 373 in 多约 31 in。实车会慢一些，以 RobotLog 里记录的实测时间为准。
 
-### 红蓝三翻 3.0
+### 三翻
 
-`Red3TipsAuto` 和 `Blue3TipsAuto` 是两个联盟入口，均继承 `ThreeTipsAuto`，共用 `ThreeTipsRoute` 和 `ThreeTipsAutoConstants`。只保留一套行为逻辑，分别使用红／蓝自瞄目标；三翻转速常量独立于两翻，避免修改两翻时连带改变三翻。
+`ThreeTipsAuto` 使用 `AutoRoute.ThreeTips` 路线，按联盟选择自瞄目标。三翻转速独立于两翻。
 
-流程：起点射预装球 → Garden 吸球并后退 5 cm 再回来 → Garden 射击 → 后退 10 cm、停车放铲等 0.1 s、Far flower 吸球并退出射击 → 队友预装球及射击 → Side flower 吸球并退出射击 → 对正后用车尾推队友停靠。两方都沿用红方 3.0 的到点、停稳、飞轮、云台、Flower 净空检查、受阻后退和失败停止逻辑；不保留旧蓝方的超时强制射球。
+流程：起点射预装球 → Garden 吸球并后退 5 cm 再回来 → Garden 射击 → 后退 10 cm、停车放铲等 0.1 s、Far flower 吸球并退出射击 → 队友预装球及射击 → Side flower 吸球并退出射击 → 对正后用车尾推队友停靠。红蓝共用到点、停稳、飞轮、云台、Flower 净空检查、受阻后退和失败停止逻辑。
 
 | 项目 | 红方 | 蓝方 |
 | --- | --- | --- |
@@ -276,37 +275,13 @@ LT、LB、B、X 中断的轮次不计分。未测到至少 60 RPM 的真实负�
 | 五轮转速 RPM | 3275 / 3175 / 3225 / 3175 / 3175 | 同红方 |
 | 每轮送料 | 开挡 100 ms 后送料 1000 ms，通道功率 0.6 | 同红方 |
 
-远端 Flower 放铲前新增净空流程：先保持铲子抬起、停止送料，沿当前车身后方退 10 cm；到后退目标 0.5 in 内、朝向误差 5° 内并停稳 0.1 s 后，停车放铲，等待 0.1 s，再靠近 Flower。后退超过 2 s 未完成时停止自动，不继续放铲。这些值位于 `ThreeTipsAutoConstants`。此动作同时适用于红蓝三翻；两翻取球路径保持原有版本。
+远端 Flower 放铲前新增净空流程：先保持铲子抬起、停止送料，沿当前车身后方退 10 cm；到后退目标 0.5 in 内、朝向误差 5° 内并停稳 0.1 s 后，停车放铲，等待 0.1 s，再靠近 Flower。后退超过 2 s 未完成时停止自动，不继续放铲。退让距离和限速位于 `AutoRoute.ThreeTips`，超时和等待时间位于 `ThreeTipsAuto`。此动作同时适用于红蓝三翻；两翻取球路径保持原有版本。
 
 两方 29.7 s 截止或任一阶段失败时停止；没有剩余时间不足就提前转入停靠的策略。红蓝三翻均已取消 `@Disabled`，可在 Driver Station 的 Auto 分组选择。两翻和单独停靠的控制逻辑保持原有版本。
 
-三翻已接入 `AutoEndPose`：START 后记录真实 Pinpoint READY 时的 Pedro 位姿，结束时交给对应 `Red` / `Blue` 手动入口；INIT 取消会清掉旧的接续数据。无需恢复三翻专用手动程序。代码不使用 Limelight 判定翻转，五轮送料不代表实际进球或翻转次数。
+三翻通过 `AutoEndPose` 交接位姿。START 后记录真实 Pinpoint READY 时的 Pedro 位姿，结束时交给对应 `Red` / `Blue` 手动入口；INIT 取消会清掉旧的接续数据。代码不使用 Limelight 判定翻转，五轮送料不代表实际进球或翻转次数。
 
-回归检查：`python3 local-tests/three-tips/run.py` 对照移植前红方路线逐点检查新红方路线、蓝方镜像和从实测位置生成的退出路径，并检查 `Auto4.0` 的点位与导出一致、到 Flower 时已转正、507 不进墙、离 HIVE 不少于 2 in；`python3 local-tests/auto-end-pose/run.py` 检查红蓝两翻、三翻、停靠的位姿交接。测试不连接机器人。
-
-### 红方 `Auto4.0`
-
-路线是 2026-12-16 的 Pedro Visualizer 导出（`Auto4Route`），状态机与三翻 3.0 共用 `ThreeTipsAuto`，路线差异由 `TipsRoute` 的子类给出。流程：起点射预装球 → 101 Garden 吸球、后退 5 cm 再回来多吃一次 → 202 射击 → 303 Far flower → 406 射击 → 507 队友预装球 → 608 + 709 绕开队友去近端射击（中途不停）→ 810 Side flower → 911 射击 → 1012 推队友停靠。
-
-| 射击点 | 位置 (in)、朝向 | 到目标 | 云台偏转 | 转速 |
-| --- | --- | --- | --- | --- |
-| 起点 | (54.37, 9.44)、270° | 125.7 cm | -95° | 3275 |
-| 202 | (39.28, 109.62)、125° | 84.3 cm | -89° | 3175（待实测） |
-| 406 | (43.62, 113.77)、115° | 87.7 cm | -89° | 3175（待实测） |
-| 709 | (25.60, 21.53)、226° | 126.6 cm | -88° | 3275 |
-| 911 | (25.48, 21.86)、220° | 126.2 cm | -82° | 3275 |
-
-84–88 cm 比所有实测过的射击点都近，先沿用 104 cm 的 3175 RPM。转速在 `Auto4Route.RPM`。
-
-与导出不同的地方：
-
-- 导出按 16.44 in 车长画，实车是 18.88 in。起点 y 8.22 → 9.439（车头贴墙），Garden y 7.77 → 8.99（同样移 1.22 in，仍压墙 0.45 in）；202 的第二个控制点 x 24.84 → 20.5，离 HIVE 从约 0.2 in 增到约 2.1 in（模拟）。其余点位不变。
-- 303、507 提前转正（路径的 50% / 60%）。照导出转到终点才正，顶住 Far flower 时还斜约 10°，507 的车角会进联盟墙 1.7 in。
-- 810 先并到 Flower 轴线再直进。照导出，车在 x 16 被顶住时横向还偏 3.6 in、斜 12°，到点判定不会通过。
-- 406、911 从实测的顶住位置出发，先直退 4 in 再转，避免铲子勾住 Flower。
-- 1012 从 60% 处限速 30 in/s 再推队友；被顶住 0.5 s 就地结束，不算失败。
-
-202 的射击点离 Far flower 28 in，所以 303 边走边放铲，没有 3.0 的后退 10 cm 放铲。406 射击时若离 Flower 顶住点不到 10 in，铲子留到开往 507 的路上再收。Flower 和射击的超时放宽到 3.6 s / 6 s（3.0 仍是 2.6 s / 4.8 s），29.7 s 总截止不变。
+运行 `python local-tests/three-tips/run.py` 检查红蓝路线、镜像、实测位姿出发的退出路径和停靠。运行 `python local-tests/auto-end-pose/run.py` 检查自动与手动的位姿交接。两项检查均可离线完成。
 
 ### 仅停靠
 

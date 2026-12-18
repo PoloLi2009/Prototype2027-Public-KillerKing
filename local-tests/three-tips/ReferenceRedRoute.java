@@ -9,8 +9,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 /** Red-side prototype. Pedro inches, intake forward. The alliance wall is x=0. */
 public final class ReferenceRedRoute {
     private static final PoseFactory P = PoseFactory.degrees();
-    private final Red2Tips_1_0 twoTip = new Red2Tips_1_0();
-    public final Pose start = twoTip.start;
+    public final Pose start = P.of(54.3656, 9.439, 270);
     final Pose garden = P.of(6.9632, 9.9654, 270);
     final Pose gardenShot = P.of(46.5, 121.8, 90);
     final Pose farFlower = P.of(46.53, 134.49, 90);
@@ -23,7 +22,7 @@ public final class ReferenceRedRoute {
     public final Pose end = P.of(8, 88.5, 270);
 
     Path gardenPickup() {
-        return twoTip.path101Garden();
+        return Paths.curve(start, P.of(37.7001,12.3667,0), P.of(7.6473,26.5441,0), garden).constant(garden);
     }
 
     // Turn while traversing the open x=30.5 lane. Arrive already facing the Far flower.

@@ -1,11 +1,10 @@
 package org.firstinspires.ftc.teamcode.opmodes.autos;
 
 import com.pedropathing.algorithm.ForesightConfig;
-import com.pedropathing.api.Paths;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
-import com.pedropathing.paths.Path;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
+import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
@@ -15,31 +14,37 @@ import org.firstinspires.ftc.teamcode.subsystems.hivelights.HiveLights;
 import org.firstinspires.ftc.teamcode.subsystems.pinpoint.AutoEndPose;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
 
-/**
- * Park-only autonomous: does nothing else, waits START_DELAY_SECONDS after START, then drives one
- * straight line from {@link #start} to {@link #park} with the park heading.
- * Red and blue differ only in their poses: blue is red rotated 180 deg about the field center
- * (x' = 141.5 - x, y' = 141.5 - y, heading + 180).
- */
+/** Wait after START, then follow the straight parking line. */
 public abstract class ParkOnlyAuto extends LinearOpMode {
+    @Autonomous(name = RedParkOnly.NAME, group = "Auto", preselectTeleOp = "Red")
+    public static final class RedParkOnly extends ParkOnlyAuto {
+        static final String NAME = "RedParkOnly";
+        public RedParkOnly() { super(Alliance.RED, NAME); }
+    }
+
+    @Autonomous(name = BlueParkOnly.NAME, group = "Auto", preselectTeleOp = "Blue")
+    public static final class BlueParkOnly extends ParkOnlyAuto {
+        static final String NAME = "BlueParkOnly";
+        public BlueParkOnly() { super(Alliance.BLUE, NAME); }
+    }
+
     static final double START_DELAY_SECONDS = 25;
     static final long PATH_TIMEOUT_MS = 4000;
     static final long BAD_POSE_ABORT_MS = 250;
 
     private final String name;
     private final Alliance alliance;
-    private final Pose start;
-    private final Pose park;
+    private final AutoRoute.ParkOnly route;
 
-    protected ParkOnlyAuto(String name, Alliance alliance, Pose start, Pose park) {
+    private ParkOnlyAuto(Alliance alliance, String name) {
         this.name = name;
         this.alliance = alliance;
-        this.start = start;
-        this.park = park;
+        this.route = new AutoRoute.ParkOnly(alliance == Alliance.BLUE);
     }
 
     @Override
     public void runOpMode() {
+        Pose start = route.start, park = route.end;
         AutoEndPose.Run poseHandoff = AutoEndPose.begin(alliance, name);
         if (Constants.foresightConfig == null) {
             telemetry.addLine("Pedro is not tuned for Killer King yet.");
@@ -80,8 +85,7 @@ public abstract class ParkOnlyAuto extends LinearOpMode {
                 boolean valid = poseValid(pose);
 
                 if (!started && clock.seconds() >= START_DELAY_SECONDS) {
-                    Path path = Paths.line(start, park).constant(park);
-                    follower.follow(path);
+                    follower.follow(route.park());
                     pathTimer.reset();
                     started = true;
                     step = "driving";

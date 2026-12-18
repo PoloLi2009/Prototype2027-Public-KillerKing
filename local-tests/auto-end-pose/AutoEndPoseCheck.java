@@ -11,7 +11,8 @@ import java.util.concurrent.TimeUnit;
 public final class AutoEndPoseCheck {
     public static void main(String[] args) throws Exception {
         for (Alliance alliance : Alliance.values()) {
-            for (String auto : new String[]{"2Tips1.0", "3Tips3.0", "ParkOnly"}) {
+            for (String route : new String[]{"2Tips", "3Tips", "ParkOnly"}) {
+                String auto = (alliance == Alliance.RED ? "Red" : "Blue") + route;
                 AutoEndPose.Run run = AutoEndPose.begin(alliance, auto);
                 run.observe(new Pose(10, 14, 0.1), DeviceStatus.READY);
                 run.observe(new Pose(14, 23, Math.PI / 2), DeviceStatus.READY);

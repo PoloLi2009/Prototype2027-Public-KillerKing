@@ -20,14 +20,39 @@ public final class RouteMirrorCheck {
             pose(blue.get(t),mirror(red.get(t)),name+" blue mirror "+i);
         }
     }
-    static void dynamic(String name,ThreeTipsRoute red,ThreeTipsRoute blue,ReferenceRedRoute ref,
+    static void dynamic(String name,AutoRoute.ThreeTips red,AutoRoute.ThreeTips blue,ReferenceRedRoute ref,
                         Function<Pose,Path> redPath,Function<Pose,Path> bluePath,Function<Pose,Path> original,Pose start) {
         paths(redPath.apply(start),bluePath.apply(mirror(start)),original.apply(start),name);
         Pose measured=new Pose(start.x()+.37,start.y()-.51,start.heading()+.03);
         paths(redPath.apply(measured),bluePath.apply(mirror(measured)),original.apply(measured),name+" measured start");
     }
+    static void twoTipsAndParking() {
+        AutoRoute.TwoTips red = new AutoRoute.TwoTips(false), blue = new AutoRoute.TwoTips(true);
+        Path[] r = {red.gardenPickup(), red.gardenToShot(), red.farPickup(), red.farExit(),
+                red.sidePickup(), red.sideExit(), red.park()};
+        Path[] b = {blue.gardenPickup(), blue.gardenToShot(), blue.farPickup(), blue.farExit(),
+                blue.sidePickup(), blue.sideExit(), blue.park()};
+        Pose[] ends = {red.garden, red.gardenShot, red.farFlower, red.farShot, red.sideFlower, red.sideShot, red.end};
+        double[][] original = {{6.9632,9.9654,270}, {55.4026,123.3594,270}, {46.5317,134.4926,90},
+                {36.9136,123.0785,90}, {9.608,46.9503,180}, {49.0151,122.846,160}, {11.9513,94.5223,.1336}};
+        pose(red.start, new Pose(54.3656,9.439,Math.toRadians(270)), "two-tip start");
+        for (int i=0; i<r.length; i++) {
+            double[] p = original[i];
+            pose(ends[i], new Pose(p[0],p[1],Math.toRadians(p[2])), "two-tip waypoint "+i);
+            near(r[i].endPose().x(),p[0],"endpoint X");
+            near(r[i].endPose().y(),p[1],"endpoint Y");
+            for (int k=0; k<=60; k++) pose(b[i].get(k/60.), mirror(r[i].get(k/60.)), "two-tip mirror "+i);
+        }
+        AutoRoute.ParkOnly rp = new AutoRoute.ParkOnly(false), bp = new AutoRoute.ParkOnly(true);
+        pose(rp.start, new Pose(9.7407,134.4633,Math.PI/2), "red park start");
+        pose(bp.start, new Pose(131.7593,7.0367,3*Math.PI/2), "blue park start");
+        pose(rp.park().endPose(), new Pose(9.8867,114.8551,0), "red park end");
+        pose(bp.park().endPose(), new Pose(131.6133,26.6449,Math.PI), "blue park end");
+    }
+
     public static void main(String[] args) {
-        ThreeTipsRoute red=new ThreeTipsRoute(false),blue=new ThreeTipsRoute(true);ReferenceRedRoute ref=new ReferenceRedRoute();
+        twoTipsAndParking();
+        AutoRoute.ThreeTips red=new AutoRoute.ThreeTips(false),blue=new AutoRoute.ThreeTips(true);ReferenceRedRoute ref=new ReferenceRedRoute();
         Pose[] r={red.start,red.garden,red.gardenShot,red.farFlower,red.farShot,red.partner,red.partnerShot,red.sideFlower,red.sideShot,red.square,red.end};
         Pose[] b={blue.start,blue.garden,blue.gardenShot,blue.farFlower,blue.farShot,blue.partner,blue.partnerShot,blue.sideFlower,blue.sideShot,blue.square,blue.end};
         for(int i=0;i<r.length;i++){pose(b[i],mirror(r[i]),"waypoint "+i);pose(blue.asRed(b[i]),r[i],"canonical thresholds "+i);}

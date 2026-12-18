@@ -3,7 +3,6 @@ package org.firstinspires.ftc.teamcode.opmodes.autos;
 import com.arcrobotics.ftclib.command.Command;
 import com.arcrobotics.ftclib.command.CommandBase;
 import com.arcrobotics.ftclib.command.CommandOpMode;
-import org.firstinspires.ftc.teamcode.subsystems.hivelights.HiveLights;
 import com.arcrobotics.ftclib.command.CommandScheduler;
 import com.arcrobotics.ftclib.command.InstantCommand;
 import com.arcrobotics.ftclib.command.ParallelDeadlineGroup;
@@ -26,55 +25,51 @@ import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.commands.ShooterCommand;
 import org.firstinspires.ftc.teamcode.commands.TurretAimCommand;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
-import org.firstinspires.ftc.teamcode.subsystems.pinpoint.AutoEndPose;
-import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
 import org.firstinspires.ftc.teamcode.subsystems.flowerscoop.FlowerScoop;
 import org.firstinspires.ftc.teamcode.subsystems.gate.Gate;
 import org.firstinspires.ftc.teamcode.subsystems.gate.GateConstants;
+import org.firstinspires.ftc.teamcode.subsystems.hivelights.HiveLights;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants;
+import org.firstinspires.ftc.teamcode.subsystems.pinpoint.AutoEndPose;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.ShooterConstants;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
+import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 
-/**
- * Blue alliance two-tip autonomous for Killer King: the fallback with miss tolerance. Fixed route, no
- * vision, no branches, no partner preloads. This is the current blue two-tip routine.
- *
- * <p>Blue copy of {@link Red2TipsAuto}, same program: the route is {@link Blue2Tips_1_0} (the red
- * route rotated 180 deg about the field center) and the turret aims at the blue HIVE. The turret
- * offsets and distances are the same as red's. Keep the two files in step when changing either.
- *
- * <p>Pedro drives the route in {@link Blue2Tips_1_0}. The turret aims with the TeleOp's
- * {@link TurretAimCommand} (same blue targets and travel limit), fed by the Pedro pose, so it
- * pre-aims during each approach. Pickups run the intake with the gate closed, and the two FLOWER
- * pickups (03, 05) also lower the flower scoop and slow down for their last inches; each volley
- * waits for the flywheel and turret, opens the gate, waits the TeleOp pre-open time, then feeds.
- * Each volley has its own flywheel RPM.
- *
- * <p>Tips: the 4 preloads, shot from the start before 01, tip the CELL that starts upward (aimed at
- * (84, 87) from there). Then every pickup goes to the FAR CELL that came up, (84, 57): Garden (02),
- * Far flower (04) and the near FLOWER (06), 12 balls for the 8 that tip 2 needs. Each step's start
- * time goes to RobotLog.
- */
-@Autonomous(name = "Blue2Tips1.0", group = "Auto")
-public class Blue2TipsAuto extends CommandOpMode {
-    // Flywheel target for each volley (robot center to target); tune each from test shots at its spot.
-    // The three far shots overshot at the TeleOp default 3375, so they take the TeleOp distance table of
-    // that time (it held 3177 below its first point, 109.4 cm) at their distance, rounded to the 25 RPM
-    // step. The TeleOp now uses a parabola (ShooterConstants.DISTANCE_RPM_*); these values did not follow.
-    // 00 preload shot low at 3225 RPM. Raise its target by 50 RPM to 3275.
-    static final double PRELOAD_SHOT_RPM = ShooterConstants.INITIAL_RPM - 100; // 00: 46.5 in (118 cm) to (84, 87)
-    static final double GARDEN_SHOT_RPM = 3175;                           // 02: 37.8 in (96 cm) to (84, 57)
-    // Before the 3 in aim shift, 04 was 116.5 cm from its aim point and the old table gave 3222 RPM.
-    static final double FAR_FLOWER_SHOT_RPM = 3225;                       // 04: 43.2 in (110 cm) to (84, 57)
-    // 06 shoots from (92.48, 18.65) at 340 deg (turning from 0 along the path): the turret needs
-    // -145.3 deg, 14.7 deg inside its +/-160 deg travel. At 0 deg it would have needed -165.3.
-    static final double NEAR_FLOWER_SHOT_RPM = 3175;                      // 06: 38.4 in (97 cm) to (84, 57)
+/** Four volleys with fixed shot poses, no partner pickup and a final park. */
+public abstract class TwoTipsAuto extends CommandOpMode {
+    @Autonomous(name = Red2Tips.NAME, group = "Auto")
+    public static final class Red2Tips extends TwoTipsAuto {
+        static final String NAME = "Red2Tips";
+        public Red2Tips() { super(Alliance.RED, NAME); }
+    }
+
+    @Autonomous(name = Blue2Tips.NAME, group = "Auto")
+    public static final class Blue2Tips extends TwoTipsAuto {
+        static final String NAME = "Blue2Tips";
+        public Blue2Tips() { super(Alliance.BLUE, NAME); }
+    }
+
+    private final Alliance alliance;
+    private final String autoName;
+    private final AutoRoute.TwoTips route;
+
+    private TwoTipsAuto(Alliance alliance, String autoName) {
+        this.alliance = alliance;
+        this.autoName = autoName;
+        this.route = new AutoRoute.TwoTips(alliance == Alliance.BLUE);
+    }
+
+    // Fixed targets for the preload, Garden, Far and Side shots on either alliance.
+    static final double PRELOAD_SHOT_RPM = ShooterConstants.INITIAL_RPM - 100;
+    static final double GARDEN_SHOT_RPM = 3175;
+    static final double FAR_FLOWER_SHOT_RPM = 3225;
+    static final double NEAR_FLOWER_SHOT_RPM = 3175;
     static final double RPM_TOLERANCE = 100;
     static final long RPM_STABLE_MS = 100;
 
@@ -131,7 +126,7 @@ public class Blue2TipsAuto extends CommandOpMode {
     static final double FLOWER_APPROACH_SPEED_IN_PER_S = 35;   // was 20; raised for a firmer push at the Far flower
     // A FLOWER pickup also counts as arrived once the robot stops within FLOWER_STALL_INCHES of the
     // point. The robot stops against the Far flower 7.0-8.5 in short of the exported point, which is
-    // 9.0-10.9 in short of the point 5 cm deeper: with the old 10 in window (Blue2Tips1.0 at 04:00 and
+    // 9.0-10.9 in short of the point 5 cm deeper: with the old 10 in window (Blue2Tips at 04:00 and
     // 04:08 on 2026-11-27) it waited out the 5 s path timeout there.
     static final double FLOWER_STALL_INCHES = 14;
     // The Far flower point sits about 0.46 in past wall contact, which Pedro may never reach.
@@ -141,9 +136,6 @@ public class Blue2TipsAuto extends CommandOpMode {
     static final double END_STALL_MOVE_INCHES = 0.2;
     static final long END_STALL_MS = 200;
 
-    // TurretAimCommand works in the TeleOp Pinpoint frame (field center 72 in); Pedro's is 70.75 in.
-
-    private final Blue2Tips_1_0 route = new Blue2Tips_1_0();
     private Follower follower;
     private Intake intake;
     private Gate gate;
@@ -176,7 +168,7 @@ public class Blue2TipsAuto extends CommandOpMode {
         flowerScoop = new FlowerScoop(hardwareMap);   // raised at INIT, as in the TeleOp
         shooter = new Shooter(hardwareMap);
         turret = new Turret(hardwareMap);
-        turretAim = new TurretAimCommand(this::turretPose, () -> true, turret);
+        turretAim = new TurretAimCommand(this::turretPose, () -> alliance == Alliance.BLUE, turret);
         // Distance RPM stays off (Shooter's default), so the fixed RPM above apply.
         shooterCommand = new ShooterCommand(shooter, this::getRuntime, turretAim::getTargetDistanceCm);
         follower.setPose(route.start);
@@ -184,7 +176,7 @@ public class Blue2TipsAuto extends CommandOpMode {
 
     @Override
     public void runOpMode() throws InterruptedException {
-        poseHandoff = AutoEndPose.begin(Alliance.BLUE, "Blue2Tips1.0");
+        poseHandoff = AutoEndPose.begin(alliance, autoName);
         reset();
         try {
             if (Constants.foresightConfig == null) {
@@ -197,7 +189,7 @@ public class Blue2TipsAuto extends CommandOpMode {
 
             initialize();
             while (opModeInInit()) {
-                telemetry.addData("Blue2Tips1.0", "Ready. Place the robot at (%.1f, %.1f) in, %.0f deg.",
+                telemetry.addData(autoName, "Ready. Place the robot at (%.1f, %.1f) in, %.0f deg.",
                         route.start.x(), route.start.y(), Math.toDegrees(route.start.heading()));
                 telemetry.addData("Flywheel 00 / 02 / 04 / 06", "%.0f / %.0f / %.0f / %.0f rpm",
                         PRELOAD_SHOT_RPM, GARDEN_SHOT_RPM, FAR_FLOWER_SHOT_RPM, NEAR_FLOWER_SHOT_RPM);
@@ -230,30 +222,30 @@ public class Blue2TipsAuto extends CommandOpMode {
 
     private Command autoRoutine() {
         return new SequentialCommandGroup(
-                // Tip 1: the 4 preloads from the start, before driving (turret aims at (84, 87)).
+                // Tip 1: the 4 preloads from the start, before driving.
                 shootPreload("00 Preload / start"),
 
                 // The Garden RPM is set before the pickup, so the intake runs on without a gap into 02.
                 setRpm(GARDEN_SHOT_RPM),
-                collect(pickupWithBackOff("01 Garden", route.path101Garden())),
+                collect(pickupWithBackOff("01 Garden", route.gardenPickup())),
                 withIntakeFor(GARDEN_EXTRA_INTAKE_MS,
-                        followToShot("02 Garden load / far", route.path202Gardenloadfar())),
+                        followToShot("02 Garden load / far", route.gardenToShot())),
                 shoot("02 Garden load / far"),
 
                 setRpm(FAR_FLOWER_SHOT_RPM),
-                collectFromFlower("03 Far flower", slowFlowerApproach(route.path303Farflower()), false),
+                collectFromFlower("03 Far flower", slowFlowerApproach(route.farPickup()), false),
                 // The scoop stays down through 04 and is raised as the 04 volley fires.
-                withIntake(followToShot("04 Flower load / far", route.path404Flowerloadfar())),
+                withIntake(followToShot("04 Flower load / far", route.farExit())),
                 shoot("04 Flower load / far", this::raiseScoopWhileFiring),
 
-                // The near (Side) FLOWER, carried back to a far spot: still (84, 57), like 02 and 04.
+                // The near (Side) FLOWER, carried back to a far spot: same target as 02 and 04.
                 setRpm(NEAR_FLOWER_SHOT_RPM),
-                collectFromFlower("05 Near flower", slowFlowerApproach(route.path505NearFlower()), true),
-                leaveNearFlower(followToShot("06 Near flower load / far", route.path606Flowerloadnear())),
+                collectFromFlower("05 Near flower", slowFlowerApproach(route.sidePickup()), true),
+                leaveNearFlower(followToShot("06 Near flower load / far", route.sideExit())),
                 shoot("06 Near flower load / far"),
 
                 new InstantCommand(this::stopScoring),
-                followPath("07 Park", route.path707Park(), 0));
+                followPath("07 Park", route.park(), 0));
     }
 
     @Override
@@ -267,7 +259,7 @@ public class Blue2TipsAuto extends CommandOpMode {
             follower.drivetrain.stop();
             if (badPoseSinceMs < 0) badPoseSinceMs = clock.milliseconds();
             if (clock.milliseconds() - badPoseSinceMs > BAD_POSE_ABORT_MS) {
-                RobotLog.ww("Blue2Tips1.0", "Stopped on %s: Pinpoint pose invalid", step);
+                RobotLog.ww(autoName, "Stopped on %s: Pinpoint pose invalid", step);
                 cancelCommands();
             }
         } else {
@@ -345,7 +337,7 @@ public class Blue2TipsAuto extends CommandOpMode {
                 () -> {
                     intake.stop();
                     intake.setLiftPosition(TRAVEL_LIFT_POSITION);
-                    RobotLog.ii("Blue2Tips1.0", "%s: pickup done, intake lowered to %.2f at %.1f s",
+                    RobotLog.ii(autoName, "%s: pickup done, intake lowered to %.2f at %.1f s",
                             step, TRAVEL_LIFT_POSITION, clock.seconds());
                 },
                 intake, gate));
@@ -362,7 +354,7 @@ public class Blue2TipsAuto extends CommandOpMode {
     /** Raises the flower scoop as a volley fires (passed to {@link #shoot(String, Runnable)}). */
     private void raiseScoopWhileFiring() {
         flowerScoop.raise();
-        RobotLog.ii("Blue2Tips1.0", "%s: flower scoop raised as the volley fires at %.1f s", step, clock.seconds());
+        RobotLog.ii(autoName, "%s: flower scoop raised as the volley fires at %.1f s", step, clock.seconds());
     }
 
     /**
@@ -390,7 +382,7 @@ public class Blue2TipsAuto extends CommandOpMode {
             @Override
             public void initialize() {
                 flowerScoop.raise();
-                RobotLog.ii("Blue2Tips1.0", "06: flower scoop raised at %.1f s", clock.seconds());
+                RobotLog.ii(autoName, "06: flower scoop raised at %.1f s", clock.seconds());
                 from = follower.pose();
                 gate.setOpen(false);
                 intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.FEED_MOTOR_POWER);
@@ -433,7 +425,7 @@ public class Blue2TipsAuto extends CommandOpMode {
             @Override
             public void end(boolean interrupted) {
                 if (preFeedStartMs < 0) intake.stop();
-                RobotLog.ii("Blue2Tips1.0", "%s: intake kept on %.0f ms after the pickup", step, timer.milliseconds());
+                RobotLog.ii(autoName, "%s: intake kept on %.0f ms after the pickup", step, timer.milliseconds());
             }
         });
     }
@@ -529,7 +521,7 @@ public class Blue2TipsAuto extends CommandOpMode {
                 done = false;
                 stallStart = null;
                 step = name;
-                RobotLog.ii("Blue2Tips1.0", "%s: start at %.1f s", name, clock.seconds());
+                RobotLog.ii(autoName, "%s: start at %.1f s", name, clock.seconds());
                 Path current = path.get();
                 end = current.endPose();
                 follower.follow(current);
@@ -544,7 +536,7 @@ public class Blue2TipsAuto extends CommandOpMode {
                     if (lowerScoopOnApproach && flowerScoop.isRaised() && poseValid(pose)
                             && shouldLowerNearFlowerScoop(pose, end, toEnd)) {
                         flowerScoop.lower();
-                        RobotLog.ii("Blue2Tips1.0", "%s: scoop lowered at %.2f s, %.1f in from FLOWER",
+                        RobotLog.ii(autoName, "%s: scoop lowered at %.2f s, %.1f in from FLOWER",
                                 name, clock.seconds(), toEnd);
                     }
                     if (toEnd <= preFeedWithinInches) startPreFeed();
@@ -553,15 +545,15 @@ public class Blue2TipsAuto extends CommandOpMode {
                     boolean stalled = busy && stalled(now, pose, toEnd);
                     if (busy && !close && !stalled && now < PATH_TIMEOUT_MS) return;
                     if (close) {
-                        RobotLog.ii("Blue2Tips1.0", "%s: reached at %.1f s, %.1f in from the end; leaving in %d ms",
+                        RobotLog.ii(autoName, "%s: reached at %.1f s, %.1f in from the end; leaving in %d ms",
                                 name, clock.seconds(), toEnd, dwellMs);
                     } else if (stalled) {
-                        RobotLog.ii("Blue2Tips1.0", "%s: stopped %.2f in short of the end, counted as arrived",
+                        RobotLog.ii(autoName, "%s: stopped %.2f in short of the end, counted as arrived",
                                 name, toEnd);
                     } else if (busy) {
                         stopDrive();
                         lastTimeout = name;
-                        RobotLog.ww("Blue2Tips1.0", "%s: path timed out after %.0f ms, %.1f in from the end",
+                        RobotLog.ww(autoName, "%s: path timed out after %.0f ms, %.1f in from the end",
                                 name, now, toEnd);
                     }
                     // A stall counts from when the robot stopped, not from when it was detected.
@@ -676,7 +668,7 @@ public class Blue2TipsAuto extends CommandOpMode {
             phase = 0;
             rpmOkSinceMs = -1;
             step = name + " (shoot)";
-            RobotLog.ii("Blue2Tips1.0", "%s: shoot at %.1f s", name, clock.seconds());
+            RobotLog.ii(autoName, "%s: shoot at %.1f s", name, clock.seconds());
             startPreFeed();                       // no-op if the approach already started it
         }
 
@@ -695,7 +687,7 @@ public class Blue2TipsAuto extends CommandOpMode {
                         rpmStable ? "ok" : "spinning", turretSettled ? "ok" : "moving", preFed ? "ok" : "running");
                 if (preFed && ((rpmStable && turretSettled) || now >= readyTimeoutMs)) {
                     if (!(rpmStable && turretSettled)) {
-                        RobotLog.ww("Blue2Tips1.0", "%s: fired on timeout (%s)", name, shotStatus);
+                        RobotLog.ww(autoName, "%s: fired on timeout (%s)", name, shotStatus);
                     }
                     intake.stop();                // like the TeleOp: motors pause while the gate opens
                     gate.setOpen(true);

@@ -50,7 +50,8 @@ public class Constants {
 
     /**
      * AutoTune Foresight export, second run (2026-11-26), with DriveConstants.frontStrafeScale = 1.0.
-     * Max strafe velocity is 58.5 in/s (70% of forward), against 21.8 in/s in the first run while
+     * Forward velocity was manually changed from the measured 83.7 in/s to 95 in/s.
+     * Measured strafe velocity was 58.5 in/s, against 21.8 in/s in the first run while
      * the chassis still yawed about 30 deg when strafing. Re-run Foresight and replace this whole
      * block after any drivetrain change or a new frontStrafeScale. Autonomous refuses to drive if
      * this is null.
@@ -74,7 +75,7 @@ public class Constants {
                 c.linearBrakeCoefficients.set(Matrix.diag(0.10006900983091568, 0.02828458754860449));
                 c.quadraticBrakeCoefficients.set(Matrix.diag(0.00186154681863538, 0.0031064289789791916));
 
-                c.maxAchievableForwardVelocity.set(83.70364834637866);
+                c.maxAchievableForwardVelocity.set(95.0);
                 c.maxAchievableStrafeVelocity.set(58.46072015841529);
                 c.naturalForwardDeceleration.set(25.462396361414296);
                 c.naturalStrafeDeceleration.set(51.95018804395945);
