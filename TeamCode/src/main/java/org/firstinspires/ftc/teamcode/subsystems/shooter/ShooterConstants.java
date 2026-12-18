@@ -58,19 +58,16 @@ public final class ShooterConstants {
     public static final double VOLLEY_GAP_SECONDS = 0.8;
     public static final int SHOTS_SHOWN = 6;
 
-    // Flywheel target RPM from the distance to the target Hive (cm): the shooter has a fixed angle, so the
-    // measured points are fitted with one parabola instead of a table (user, 2026-12-16):
-    //     RPM = A * cm^2 + B * cm + C, lowest at 117.8 cm / 3421 RPM.
-    // Least-squares fit of 110 / 3425, 121 / 3430, 134 / 3425, 149 / 3525 and 158 / 3550 (measured with
-    // KP 0.008 / KF 0.00015); it is within 21 RPM of each. A sixth point, 121.3 / 3450, was dropped by the user.
-    // Outside the measured 110-158 cm the RPM of the nearer end is held (3426 / 3559): no data there.
-    // To change it: measure, refit, and replace A, B, C and the two distance limits together.
-    // (Before, a table under KP 0.0014 / KF 0.00018: 95 / 3210, 123.8 / 3370, 125 / 3310, 130 / 3360.)
-    static final double DISTANCE_RPM_A = 0.085653;
-    static final double DISTANCE_RPM_B = -20.17529;
-    static final double DISTANCE_RPM_C = 4608.914;
-    static final double DISTANCE_RPM_MIN_CM = 110.0;
-    static final double DISTANCE_RPM_MAX_CM = 158.0;
+    // Flywheel target fitted to the 2026-12-18 shooting data, with distance in cm.
+    // The smooth V-shaped curve bottoms out near 101.35 cm at 3349 RPM.
+    // Hold the endpoint RPM outside the measured interval.
+    static final double DISTANCE_RPM_MIN_CM = 86.7;
+    static final double DISTANCE_RPM_MAX_CM = 178.4;
+    static final double DISTANCE_RPM_CENTER_CM = 98.89973;
+    static final double DISTANCE_RPM_ROUNDING_CM = 5.0;
+    static final double DISTANCE_RPM_OFFSET = 3316.79839;
+    static final double DISTANCE_RPM_LINEAR_COEFFICIENT = -3.15438;
+    static final double DISTANCE_RPM_HYPOT_COEFFICIENT = 7.17709;
 
     public enum Gain {
         P(0.00010),

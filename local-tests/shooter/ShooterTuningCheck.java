@@ -85,22 +85,21 @@ public final class ShooterTuningCheck {
   return shown[0];
  }
  static double distanceRpm(Shooter shooter,double cm){time+=.02;shooter.updateControl(time,cm);return shooter.getRequestedRpm();}
- /** TeleOp distance mode: the target follows the parabola fitted to the five measured shots of 2026-12-16. */
+ /** TeleOp distance mode: the target follows the curve fitted to ten measured shots on 2026-12-18. */
  static void distanceCurveCheck(){
   Shooter shooter=new Rig().shooter;shooter.setTargetRpm(3375);shooter.toggleDistanceRpm();
-  double[][] shots={{110,3425},{121,3430},{134,3425},{149,3525},{158,3550}};
-  double sum=0,sumX=0,sumXX=0;
+  double[][] shots={{86.7,3450},{102.9,3350},{114.2,3385},{125.1,3415},{130.9,3435},
+                    {141.6,3510},{153.5,3550},{160.1,3575},{168,3590},{178.4,3625}};
   for(double[] shot:shots){
-   double x=shot[0]-130,difference=shot[1]-distanceRpm(shooter,shot[0]);
-   ok(Math.abs(difference)<21.5,"distance curve near the shot at "+shot[0]+" cm: "+difference);
-   sum+=difference;sumX+=x*difference;sumXX+=x*x*difference;
+   double difference=shot[1]-distanceRpm(shooter,shot[0]);
+   ok(Math.abs(difference)<20,"distance curve near the shot at "+shot[0]+" cm: "+difference);
   }
-  // Zero for a least-squares parabola: a wrong or mistyped coefficient shows up here.
-  ok(Math.abs(sum)<.1&&Math.abs(sumX)<2&&Math.abs(sumXX)<50,"curve is the least-squares fit: "+sum+" / "+sumX+" / "+sumXX);
-  double a=distanceRpm(shooter,125),b=distanceRpm(shooter,135),c=distanceRpm(shooter,145);
-  ok(a<b&&b<c&&c-b>b-a+10,"distance curve bends upward: "+a+" / "+b+" / "+c);
-  close(distanceRpm(shooter,60),distanceRpm(shooter,110),"nearer than measured holds the near end");
-  close(distanceRpm(shooter,250),distanceRpm(shooter,158),"farther than measured holds the far end");
+  double low=distanceRpm(shooter,101.35);
+  close(low,3349.032117225736,"fitted minimum");
+  ok(distanceRpm(shooter,95)>low && distanceRpm(shooter,110)>low,"curve falls then rises near the minimum");
+  close(distanceRpm(shooter,125),3425.198505164108,"fitted RPM at a typical match distance");
+  close(distanceRpm(shooter,60),distanceRpm(shooter,86.7),"nearer than measured holds the near end");
+  close(distanceRpm(shooter,250),distanceRpm(shooter,178.4),"farther than measured holds the far end");
   double plain=distanceRpm(shooter,140);shooter.adjustRpm(1);
   close(distanceRpm(shooter,140),plain+ShooterConstants.RPM_STEP,"gamepad trim is added to the curve");
   shooter.adjustRpm(-1);double lastValid=distanceRpm(shooter,140);close(distanceRpm(shooter,Double.NaN),lastValid,"lost distance holds the last valid curve value");

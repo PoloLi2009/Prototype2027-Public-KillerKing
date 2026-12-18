@@ -346,11 +346,15 @@ public final class Shooter extends SubsystemBase {
         resetFeedback();
     }
 
-    /** The fitted distance parabola (ShooterConstants.DISTANCE_RPM_*), held at its ends outside the measured range. */
+    /** The fitted target RPM, held at the curve endpoints outside the measured range. */
     private static double rpmForDistance(double distanceCm) {
-        double cm = Range.clip(distanceCm, ShooterConstants.DISTANCE_RPM_MIN_CM, ShooterConstants.DISTANCE_RPM_MAX_CM);
-        return (ShooterConstants.DISTANCE_RPM_A * cm + ShooterConstants.DISTANCE_RPM_B) * cm
-                + ShooterConstants.DISTANCE_RPM_C;
+        double clampedCm = Range.clip(distanceCm, ShooterConstants.DISTANCE_RPM_MIN_CM,
+                ShooterConstants.DISTANCE_RPM_MAX_CM);
+        double centeredCm = clampedCm - ShooterConstants.DISTANCE_RPM_CENTER_CM;
+        return ShooterConstants.DISTANCE_RPM_OFFSET
+                + ShooterConstants.DISTANCE_RPM_LINEAR_COEFFICIENT * centeredCm
+                + ShooterConstants.DISTANCE_RPM_HYPOT_COEFFICIENT
+                        * Math.hypot(centeredCm, ShooterConstants.DISTANCE_RPM_ROUNDING_CM);
     }
 
     /**
@@ -436,7 +440,7 @@ public final class Shooter extends SubsystemBase {
         telemetry.addData("飞轮开关 (A/叉)", flywheelEnabled ? "开启" : "关闭");
         telemetry.addData("Shooter 目标 RPM", "%.0f", targetRpm);
         if (distanceRpmEnabled) {
-            // The D-pad ← / → offset added to the distance table (0 = the table as measured).
+            // The D-pad ← / → offset added to the fitted distance curve.
             telemetry.addData("Shooter RPM 微调", "%+.0f", rpmTrim);
             telemetry.addData("距离曲线原始 / 平滑目标 RPM", "%.0f / %.0f", requestedRpm, targetRpm);
         }
