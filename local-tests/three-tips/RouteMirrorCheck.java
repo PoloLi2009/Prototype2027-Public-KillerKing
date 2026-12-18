@@ -53,10 +53,30 @@ public final class RouteMirrorCheck {
     public static void main(String[] args) {
         twoTipsAndParking();
         AutoRoute.ThreeTips red=new AutoRoute.ThreeTips(false),blue=new AutoRoute.ThreeTips(true);ReferenceRedRoute ref=new ReferenceRedRoute();
-        Pose[] r={red.start,red.garden,red.gardenShot,red.farFlower,red.farShot,red.partner,red.partnerShot,red.sideFlower,red.sideShot,red.square,red.end};
-        Pose[] b={blue.start,blue.garden,blue.gardenShot,blue.farFlower,blue.farShot,blue.partner,blue.partnerShot,blue.sideFlower,blue.sideShot,blue.square,blue.end};
+        Pose[] r={red.start,red.garden,red.gardenShot,red.farFlower,red.farShot,red.partner,red.partnerShot,red.sideFlower,red.sideShot,red.end};
+        Pose[] b={blue.start,blue.garden,blue.gardenShot,blue.farFlower,blue.farShot,blue.partner,blue.partnerShot,blue.sideFlower,blue.sideShot,blue.end};
         for(int i=0;i<r.length;i++){pose(b[i],mirror(r[i]),"waypoint "+i);pose(blue.asRed(b[i]),r[i],"canonical thresholds "+i);}
-        paths(red.gardenPickup(),blue.gardenPickup(),ref.gardenPickup(),"Garden");
+        Path gardenPath = red.gardenPickup(), blueGardenPath = blue.gardenPickup();
+        pose(gardenPath.get(0), red.start, "Garden unchanged start");
+        pose(gardenPath.endPose(), red.garden, "Garden unchanged pickup");
+        double oldPeak=0, newPeak=0;
+        for(int i=0;i<=200;i++) {
+            double t=i/200.;
+            Pose point=gardenPath.get(t);
+            pose(blueGardenPath.get(t),mirror(point),"Garden wide arc mirror");
+            near(Math.IEEEremainder(point.heading()-red.garden.heading(),2*Math.PI),0,"Garden keeps intake heading");
+            if(point.x()<red.garden.x()-1e-6 || point.x()>red.start.x()+1e-6)
+                throw new AssertionError("Garden arc leaves lateral bounds");
+            oldPeak=Math.max(oldPeak,ref.gardenPickup().get(t).y());
+            newPeak=Math.max(newPeak,point.y());
+        }
+        if(newPeak<oldPeak+6 || gardenPath.curve.length()>85)
+            throw new AssertionError("Garden arc must rise at least six inches without excessive detour");
+        for(double t:new double[]{.95,.97,.99,1}) {
+            near(gardenPath.get(t).x(),red.garden.x(),"Garden final approach stays straight");
+        }
+        if(gardenPath.get(.99).y()<=gardenPath.get(1).y())
+            throw new AssertionError("Garden final approach must drive intake-first toward pickup");
         dynamic("Garden shot",red,blue,ref,red::gardenToShot,blue::gardenToShot,ref::gardenToShot,red.garden);
         dynamic("Far pickup",red,blue,ref,red::farPickup,blue::farPickup,ref::farPickup,red.gardenShot);
         dynamic("Far exit",red,blue,ref,red::farExit,blue::farExit,ref::farExit,red.farFlower);
@@ -64,8 +84,20 @@ public final class RouteMirrorCheck {
         dynamic("Partner exit",red,blue,ref,red::partnerExit,blue::partnerExit,ref::partnerExit,red.partner);
         dynamic("Side pickup",red,blue,ref,red::sidePickup,blue::sidePickup,ref::sidePickup,red.partnerShot);
         dynamic("Side exit",red,blue,ref,red::sideExit,blue::sideExit,ref::sideExit,red.sideFlower);
-        dynamic("Line up",red,blue,ref,red::lineUp,blue::lineUp,ref::lineUp,red.sideShot);
-        paths(red.push(),blue.push(),ref.push(),"Push");
+        AutoRoute.TwoTips twoRed = new AutoRoute.TwoTips(false), twoBlue = new AutoRoute.TwoTips(true);
+        pose(red.end, twoRed.end, "three-tip direct parking endpoint matches two-tip");
+        pose(blue.end, twoBlue.end, "blue direct parking endpoint matches two-tip");
+        for (Pose from : new Pose[]{red.sideShot, new Pose(red.sideShot.x()+.37,red.sideShot.y()-.51,red.sideShot.heading()+.03)}) {
+            Path park = red.park(from), bluePark = blue.park(mirror(from));
+            pose(park.get(0), from, "direct park measured start");
+            pose(park.endPose(), twoRed.end, "direct park endpoint");
+            for (int i=0;i<=60;i++) {
+                Pose point=park.get(i/60.);
+                pose(bluePark.get(i/60.),mirror(point),"direct park mirror");
+                if(point.x()<twoRed.end.x()-1e-6 || point.y()<from.y()-1e-6 || point.y()>94.579)
+                    throw new AssertionError("direct park leaves open corridor");
+            }
+        }
         for (double heading : new double[]{0, Math.PI/2, Math.PI, 3*Math.PI/2, .73}) {
             Pose measured = new Pose(46.5, 121.8, heading);
             Path retreat = red.farScoopClearance(measured), blueRetreat = blue.farScoopClearance(mirror(measured));
@@ -79,7 +111,7 @@ public final class RouteMirrorCheck {
         if (!(redRetreat.endPose().y()<red.gardenShot.y() && blueRetreat.endPose().y()>blue.gardenShot.y()))
             throw new AssertionError("Far flower clearance must move away from the post for both alliances");
         near(blue.start.x(),87.1344,"blue start X");near(blue.start.y(),132.061,"blue start Y");
-        near(blue.end.x(),133.5,"blue end X");near(blue.end.y(),53,"blue end Y");
-        System.out.println("Passed "+checks+" route checks: original red preserved, all blue positions/headings mirrored, measured-pose exits, ten-cm pre-scoop retreat and parking.");
+        near(blue.end.x(),129.5487,"blue end X");near(blue.end.y(),46.9777,"blue end Y");
+        System.out.println("Passed "+checks+" route checks: Garden widened with straight intake approach, remaining scoring routes preserved, direct park matches two-tip endpoint, all blue positions/headings mirrored, measured-pose exits, ten-cm pre-scoop retreat and parking.");
     }
 }

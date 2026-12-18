@@ -59,6 +59,8 @@ public final class Shooter extends SubsystemBase {
     private double lastShotTime = Double.NEGATIVE_INFINITY;
     private int volleyNumber;
     private int shotInVolley;
+    private int feedShotCount;
+    private double nextFeedShotTime = Double.POSITIVE_INFINITY;
     private final List<Shot> volley = new ArrayList<>();
 
     private static final class Shot {
@@ -218,6 +220,25 @@ public final class Shooter extends SubsystemBase {
 
     // ---------------------------------------------------------------- shot log
 
+    /** Count only new dips during this feed. Preserve the speed filter and PID state. */
+    public void beginFeedShotCount() {
+        feedShotCount = 0;
+        nextFeedShotTime = lastTime;
+        inShot = false;
+        windowTime[0] = lastTime;
+        windowRpm[0] = filteredRpm;
+        windowNext = windowCount = 1;
+    }
+
+    /** Estimated balls out, based on completed dips in the 00 flywheel speed. */
+    public int getFeedShotCount() {
+        return feedShotCount;
+    }
+
+    public void endFeedShotCount() {
+        nextFeedShotTime = Double.POSITIVE_INFINITY;
+    }
+
     private void detectShot(double now) {
         if (inShot) {
             shotLowestRpm = Math.min(shotLowestRpm, filteredRpm);
@@ -247,6 +268,11 @@ public final class Shooter extends SubsystemBase {
 
     private void finishShot() {
         inShot = false;
+        // A second trough during one ball's recovery must not count as another launch.
+        if (shotStartTime >= nextFeedShotTime) {
+            feedShotCount++;
+            nextFeedShotTime = shotStartTime + ShooterConstants.MIN_FEED_SHOT_INTERVAL_SECONDS;
+        }
         double sincePrevious = shotStartTime - lastShotTime;
         if (!(sincePrevious <= ShooterConstants.VOLLEY_GAP_SECONDS)) {
             volley.clear();

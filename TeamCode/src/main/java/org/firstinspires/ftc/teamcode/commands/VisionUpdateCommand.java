@@ -22,6 +22,7 @@ public final class VisionUpdateCommand extends CommandBase {
     private final Turret turret;
     private final Runnable applied;
     private final BooleanSupplier firing;
+    private final BooleanSupplier feedingShot;
     private final Consumer<TelemetryPacket> sendPacket;
     private final VisionPoseHistory history = new VisionPoseHistory();
     private final VisionCalibration calibration = new VisionCalibration();
@@ -30,14 +31,15 @@ public final class VisionUpdateCommand extends CommandBase {
     private Vision.Observation observation;
 
     public VisionUpdateCommand(Vision vision, Pinpoint pinpoint, Turret turret,
-                               Runnable applied, BooleanSupplier firing) {
-        this(vision, pinpoint, turret, applied, firing,
+                               Runnable applied, BooleanSupplier firing, BooleanSupplier feedingShot) {
+        this(vision, pinpoint, turret, applied, firing, feedingShot,
                 packet -> FtcDashboard.getInstance().sendTelemetryPacket(packet));
     }
     public VisionUpdateCommand(Vision vision, Pinpoint pinpoint, Turret turret,
-                               Runnable applied, BooleanSupplier firing, Consumer<TelemetryPacket> sendPacket) {
+                               Runnable applied, BooleanSupplier firing, BooleanSupplier feedingShot,
+                               Consumer<TelemetryPacket> sendPacket) {
         this.vision = vision; this.pinpoint = pinpoint; this.turret = turret;
-        this.applied = applied; this.firing = firing; this.sendPacket = sendPacket;
+        this.applied = applied; this.firing = firing; this.feedingShot = feedingShot; this.sendPacket = sendPacket;
         addRequirements(vision, pinpoint);
     }
     @Override public void execute() {
@@ -53,7 +55,8 @@ public final class VisionUpdateCommand extends CommandBase {
                 : history.transportToNow(observation.captureNanos, cameraChassisPose, before);
         boolean rt = firing.getAsBoolean();
         Pose2D correction = calibration.update(now, before, visualNow, observation,
-                pinpoint.getSpeedMetersPerSecond() * 100, pinpoint.getTurnDegreesPerSecond(), rt, vision.isBlueAlliance());
+                pinpoint.getSpeedMetersPerSecond() * 100, pinpoint.getTurnDegreesPerSecond(), rt,
+                rt && feedingShot.getAsBoolean(), vision.isBlueAlliance());
         if (correction != null && pinpoint.applyVisionPose(correction)) {
             history.rebase(before, pinpoint.getPose());
             calibration.markApplied(now, observation.timestamp);

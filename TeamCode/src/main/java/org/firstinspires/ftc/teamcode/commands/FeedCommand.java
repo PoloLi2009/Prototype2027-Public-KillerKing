@@ -21,6 +21,7 @@ public final class FeedCommand extends CommandBase {
     private double gateOpenedAt;
     private boolean waitForRtRelease;
     private boolean wasFiring;
+    private boolean feedingShot;
     private boolean wasIntaking;
 
     public FeedCommand(Intake intake, Gate gate, Gamepad gamepad, DoubleSupplier runtime,
@@ -42,6 +43,7 @@ public final class FeedCommand extends CommandBase {
     @Override
     public void initialize() {
         wasFiring = false;
+        feedingShot = false;
         wasIntaking = false;
         waitForRtRelease = false;
     }
@@ -79,12 +81,18 @@ public final class FeedCommand extends CommandBase {
             direction = -1;
         }
         intake.setPowers(direction * intakePower, direction * feedPower);
+        feedingShot = firing && direction > 0;
         wasFiring = firing;
         wasIntaking = intaking;
     }
 
+    public boolean isFeedingShot() {
+        return feedingShot;
+    }
+
     @Override
     public void end(boolean interrupted) {
+        feedingShot = false;
         intake.stop();
     }
 }

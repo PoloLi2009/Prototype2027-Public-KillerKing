@@ -13,6 +13,7 @@ public final class VisionCalibration {
     private long lastIdleCapture;
     private double slowSince = Double.NaN, lastSuccess = Double.NEGATIVE_INFINITY;
     private double forcedAt = Double.NaN;
+    private double shotFeedingSince = Double.NaN;
     private String status = "Waiting for corrected vision";
     private double positionErrorCm = Double.NaN, headingErrorDegrees = Double.NaN, aimErrorDegrees = Double.NaN;
 
@@ -23,7 +24,10 @@ public final class VisionCalibration {
     public double getAimErrorDegrees() { return aimErrorDegrees; }
 
     public Pose2D update(double now, Pose2D odometry, Pose2D visualNow, Vision.Observation frame,
-                         double speedCmPerSecond, double turnDegreesPerSecond, boolean firing, boolean blue) {
+                         double speedCmPerSecond, double turnDegreesPerSecond,
+                         boolean firing, boolean feedingShot, boolean blue) {
+        if (!feedingShot) shotFeedingSince = Double.NaN;
+        else if (!Double.isFinite(shotFeedingSince)) shotFeedingSince = now;
         boolean slow = Double.isFinite(speedCmPerSecond) && Double.isFinite(turnDegreesPerSecond)
                 && Math.abs(speedCmPerSecond) <= VisionConstants.maxCalibrationSpeedCmPerSecond
                 && Math.abs(turnDegreesPerSecond) <= VisionConstants.maxCalibrationTurnDegreesPerSecond;
@@ -35,7 +39,11 @@ public final class VisionCalibration {
         if (frame == null || visualNow == null || odometry == null) {
             positionErrorCm = headingErrorDegrees = aimErrorDegrees = Double.NaN;
             deltas.clear();
-            if (!Double.isFinite(forcedAt)) status = "Waiting for corrected vision / odometry / turret history";
+            if (!Double.isFinite(forcedAt)) {
+                if (feedingShot && lastSuccess >= shotFeedingSince) status = "RT firing: Limelight calibration applied";
+                else if (feedingShot) status = "RT firing: waiting for usable Limelight pose";
+                else status = "Waiting for corrected vision / odometry / turret history";
+            }
             return null;
         }
         double dx = (x(visualNow) - x(odometry)) * 2.54, dy = (y(visualNow) - y(odometry)) * 2.54;
@@ -54,7 +62,20 @@ public final class VisionCalibration {
             status = "Manual B: direct Limelight X/Y and chassis heading";
             return visualNow;
         }
-        if (firing) { deltas.clear(); status = "RT firing: automatic calibration paused; B still available"; return null; }
+        if (firing) {
+            deltas.clear();
+            if (!feedingShot) {
+                status = "RT held: idle calibration paused";
+            } else if (lastSuccess >= shotFeedingSince) {
+                status = "RT firing: Limelight calibration applied";
+            } else if (frame.captureNanos / 1e9 >= shotFeedingSince) {
+                status = "RT firing: direct Limelight X/Y and chassis heading";
+                return visualNow;
+            } else {
+                status = "RT firing: waiting for a frame captured during feeding";
+            }
+            return null;
+        }
         if (!slow || frame.captureNanos / 1e9 < slowSince) {
             deltas.clear(); status = "Waiting for a frame captured at low speed"; return null;
         }

@@ -45,7 +45,7 @@ public final class ShooterConstants {
     public static final double GRAPH_AXIS_MIN_RPM = 0;
     public static final double GRAPH_AXIS_MAX_RPM = 5999;
 
-    // Shot log (diagnostics only, does not change the control): a ball is counted when the filtered RPM
+    // Shot log and 3Tips feed counter: a ball is counted when the filtered RPM
     // falls SHOT_DROP_RPM below its highest value of the last SHOT_WINDOW_SECONDS while under the target
     // by at least SHOT_BELOW_TARGET_RPM; it ends once the RPM is SHOT_REARM_RPM above the lowest point.
     // Shots more than VOLLEY_GAP_SECONDS apart start a new volley. Telemetry shows the last volley and
@@ -54,6 +54,7 @@ public final class ShooterConstants {
     public static final double SHOT_BELOW_TARGET_RPM = 30;
     public static final double SHOT_WINDOW_SECONDS = 0.15;
     public static final double SHOT_REARM_RPM = 25;
+    public static final double MIN_FEED_SHOT_INTERVAL_SECONDS = 0.09;
     public static final double VOLLEY_GAP_SECONDS = 0.8;
     public static final int SHOTS_SHOWN = 6;
 

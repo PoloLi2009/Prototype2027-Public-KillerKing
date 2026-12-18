@@ -19,7 +19,6 @@ import org.firstinspires.ftc.teamcode.commands.TurretAimCommand;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.flowerscoop.FlowerScoop;
 import org.firstinspires.ftc.teamcode.subsystems.gate.Gate;
-import org.firstinspires.ftc.teamcode.subsystems.gate.GateConstants;
 import org.firstinspires.ftc.teamcode.subsystems.hivelights.HiveLights;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants;
@@ -29,7 +28,7 @@ import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
 
-/** Five volleys with partner pickup, then line up and push to park. */
+/** Five volleys with partner pickup, then drive directly to park. */
 public abstract class ThreeTipsAuto extends CommandOpMode {
     @Autonomous(name = Red3Tips.NAME, group = "Auto", preselectTeleOp = "Red")
     public static final class Red3Tips extends ThreeTipsAuto {
@@ -43,14 +42,22 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
         public Blue3Tips() { super(Alliance.BLUE, NAME); }
     }
 
-    private static final double PRELOAD_SHOT_RPM = 3275;
-    private static final double GARDEN_SHOT_RPM = 3175;
-    private static final double FAR_FLOWER_SHOT_RPM = 3225;
-    private static final double NEAR_FLOWER_SHOT_RPM = 3175;
-    private static final double RPM_TOLERANCE = 100;
-    private static final long VOLLEY_MS = 1000;
+    private static final double AUTO_RPM_OFFSET = 35;
+    private static final double PRELOAD_SHOT_RPM = 3275 + AUTO_RPM_OFFSET;
+    private static final double GARDEN_SHOT_RPM = 3175 + AUTO_RPM_OFFSET;
+    private static final double FAR_FLOWER_SHOT_RPM = 3225 + AUTO_RPM_OFFSET;
+    private static final double NEAR_FLOWER_SHOT_RPM = 3175 + AUTO_RPM_OFFSET;
+    private static final double PRELOAD_RPM_TOLERANCE = 100;
+    private static final double PRELOAD_RPM_STABLE_SECONDS = 0.10;
+    private static final double PRE_SHOT_SECONDS = 0.3;
+    private static final double VOLLEY_SECONDS = 1.3;
+    private static final double PARK_RESERVE_SECONDS = 4.0;
+    private static final double GARDEN_PICKUP_SECONDS = 0.16;
+    private static final double PARTNER_PICKUP_SECONDS = 0.22;
+    private static final double FLOWER_PICKUP_SECONDS = 0.38;
+    private static final double CONTACT_STILL_SECONDS = 0.17;
+    private static final double DEADLINE_SECONDS = 29.7;
     private static final double FAR_SCOOP_BACKOFF_TIMEOUT_SECONDS = 2.0;
-    private static final double FAR_SCOOP_LOWER_SECONDS = 0.10;
     private static final double FLOWER_TIMEOUT_SECONDS = 2.6;
     private static final double SHOT_TIMEOUT_SECONDS = 4.8;
 
@@ -77,6 +84,8 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
     private ShooterCommand shooterCommand;
     private String lastTimeout;
     private String step;
+    private String shotStatus;
+    private String parkReason;
 
 
     @Override
@@ -89,6 +98,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
         gate = new Gate(hardwareMap);
         flowerScoop = new FlowerScoop(hardwareMap);
         shooter = new Shooter(hardwareMap);
+        shooter.setTargetRpm(PRELOAD_SHOT_RPM);
         turret = new Turret(hardwareMap);
         turretAim = new TurretAimCommand(() -> fieldPose(follower.pose()), () -> alliance == Alliance.BLUE, turret);
         shooterCommand = new ShooterCommand(shooter, this::getRuntime, turretAim::getTargetDistanceCm);
@@ -121,6 +131,9 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                 poseHandoff.observe(follower.pose(), pinpoint.getDeviceStatus());
                 run();
                 telemetry.addData(name, "%s | %.2f s", step, clock.seconds());
+                telemetry.addData("剩余时间", "%.2f s", Math.max(0, DEADLINE_SECONDS - clock.seconds()));
+                if (shotStatus != null) telemetry.addData("射击", shotStatus);
+                if (parkReason != null) telemetry.addData("转入停靠", parkReason);
                 if (lastTimeout != null) telemetry.addData("Stopped", lastTimeout);
                 telemetry.update();
             }
@@ -158,8 +171,8 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
     }
 
     private enum Stage {
-        PRELOAD, GARDEN, BACK_OFF, RETURN, GARDEN_SHOT, FAR_SCOOP_CLEARANCE, FAR_SCOOP_LOWER, FAR_FLOWER, FAR_SHOT,
-        PARTNER, PARTNER_SHOT, SIDE_FLOWER, SIDE_SHOT, LINE_UP, PUSH, DONE, FAILED
+        PRELOAD, GARDEN, GARDEN_SHOT, FAR_SCOOP_CLEARANCE, FAR_FLOWER, FAR_SHOT,
+        PARTNER, PARTNER_SHOT, SIDE_FLOWER, SIDE_SHOT, PARK, DONE, FAILED
     }
 
     private static Stage after(Stage stage) {
@@ -172,9 +185,10 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
 
     private final class Routine extends CommandBase {
         private Stage stage;
-        private Pose goal, pickupSpot, flowerContact, stillFrom;
-        private double entered, stillSince, rpmSince, contactSince, prefeedSince;
-        private double gateOpened, feedStarted, invalidSince;
+        private Pose goal, flowerContact, stillFrom;
+        private double entered, stillSince, contactSince;
+        private boolean prefeeding, parkRetried;
+        private double shotReadySince, preloadRpmSince, gateOpened, feedStarted, invalidSince;
         private boolean pickupHeight, retreatTried, raiseScoopWhenClear;
         private Pose exitOrigin, retreatTarget;
         private double retreatStart;
@@ -182,7 +196,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
 
         @Override
         public void initialize() {
-            prefeedSince = -1;
+            parkReason = null;
             invalidSince = -1;
             raiseScoopWhenClear = false;
             lastTimeout = null;
@@ -191,13 +205,16 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
         }
 
         private void begin(Stage next) {
+            double now = clock.seconds();
+            if (stage != null) RobotLog.ii(name, "%s took %.2f s", step, now - entered);
             stage = next;
             step = next.name();
-            entered = clock.seconds();
+            entered = now;
             stillFrom = null;
             exitOrigin = retreatTarget = null;
             retreatTried = false;
-            rpmSince = contactSince = gateOpened = feedStarted = -1;
+            contactSince = shotReadySince = preloadRpmSince = gateOpened = feedStarted = -1;
+            shotStatus = null;
             RobotLog.ii(name, "%.2f s %s", entered, step);
             Pose p = follower.pose();
             switch (next) {
@@ -212,28 +229,15 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     shooter.setTargetRpm(GARDEN_SHOT_RPM);
                     follow(route.gardenPickup());
                     break;
-                case BACK_OFF:
-                    Pose back = new Pose(p.x() - Math.cos(p.heading()) * 5 / 2.54,
-                            p.y() - Math.sin(p.heading()) * 5 / 2.54, p.heading());
-                    follow(Paths.line(p, back).constant(back));
-                    break;
-                case RETURN:
-                    follow(Paths.line(p, pickupSpot).constant(pickupSpot));
-                    break;
                 case GARDEN_SHOT:
                     travelHeight();
                     follow(route.gardenToShot(p));
                     break;
                 case FAR_SCOOP_CLEARANCE:
                     stopFeed();
-                    flowerScoop.raise();
                     shooter.setTargetRpm(FAR_FLOWER_SHOT_RPM);
-                    follow(route.farScoopClearance(p));
-                    break;
-                case FAR_SCOOP_LOWER:
-                    follower.stop();
-                    follower.drivetrain.stop();
                     flowerScoop.lower();
+                    follow(route.farScoopClearance(p));
                     break;
                 case FAR_FLOWER:
                     shooter.setTargetRpm(FAR_FLOWER_SHOT_RPM);
@@ -265,17 +269,15 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     exitOrigin = p;
                     follow(route.sideExit(p));
                     break;
-                case LINE_UP:
+                case PARK:
                     stopShooting();
-                    follow(route.lineUp(p));
-                    break;
-                case PUSH:
-                    follow(route.push());
+                    if (scoopClear(p)) raiseScoop();
+                    exitOrigin = p;
+                    follow(route.park(p));
                     break;
                 case DONE:
                 case FAILED:
-                    follower.stop();
-                    follower.drivetrain.stop();
+                    stopDrive();
                     break;
             }
         }
@@ -298,30 +300,30 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
         }
 
         private void prefeed() {
-            if (prefeedSince >= 0) return;
+            if (prefeeding) return;
             gate.setOpen(false);
             intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.FEED_MOTOR_POWER);
-            prefeedSince = clock.seconds();
+            prefeeding = true;
         }
 
         private void stopFeed() {
             intake.stop();
             gate.setOpen(false);
-            prefeedSince = -1;
+            prefeeding = false;
         }
 
         @Override
         public void execute() {
             double now = clock.seconds();
-            if (now >= 29.7) {
-                fail("29.7 s deadline");
+            if (now >= DEADLINE_SECONDS) {
+                fail(DEADLINE_SECONDS + " s deadline");
                 return;
             }
             Pose p = follower.pose();
             if (!validPose(p)) {
                 follower.drivetrain.stop();
                 stillFrom = null;
-                rpmSince = contactSince = -1;
+                contactSince = -1;
                 if (invalidSince < 0) invalidSince = now;
                 if (gateOpened >= 0 || now - invalidSince >= 0.25) fail("lost pose");
                 return;
@@ -342,34 +344,28 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     shoot(now, p, off);
                     break;
                 case GARDEN:
-                case RETURN:
                 case PARTNER:
                 case FAR_FLOWER:
                 case SIDE_FLOWER:
                     collect(now, p, off);
                     break;
                 case FAR_SCOOP_CLEARANCE:
-                    if (off <= 0.50 && angleError(p, goal) <= 5 && now - stillSince >= 0.10) begin(Stage.FAR_SCOOP_LOWER);
+                    if (off <= 0.50 && angleError(p, goal) <= 5) begin(Stage.FAR_FLOWER);
                     else if (now - entered > FAR_SCOOP_BACKOFF_TIMEOUT_SECONDS) fail("Far flower scoop clearance blocked");
                     break;
-                case FAR_SCOOP_LOWER:
-                    if (now - entered >= FAR_SCOOP_LOWER_SECONDS) begin(Stage.FAR_FLOWER);
-                    break;
-                case BACK_OFF:
-                    if (off <= 0.30) begin(Stage.RETURN);
-                    else if (now - entered > 0.85) fail("Garden back-off blocked");
-                    break;
-                case LINE_UP:
-                    if (off <= 0.75 && angleError(p, goal) <= 3 && now - stillSince >= 0.06) begin(Stage.PUSH);
-                    else if (now - entered > 3.8) fail("rear face did not align");
-                    break;
-                case PUSH:
-                    if (Math.abs(p.x() - goal.x()) > 1.5 || angleError(p, goal) > 6) {
-                        fail("push lost alignment");
-                    } else if (off <= 0.65 && angleError(p, goal) <= 3) {
+                case PARK:
+                    if (off <= 0.75 && angleError(p, goal) <= 5 && now - stillSince >= 0.06) {
                         RobotLog.ii(name, "Park endpoint verified, %d commanded volleys at %.2f s", volleys, now);
                         begin(Stage.DONE);
-                    } else if (now - entered > 2.8) fail("push blocked");
+                    } else if (now - entered > 4.8) {
+                        fail("direct park timeout");
+                    } else if (!parkRetried && now - entered >= 0.40 && now - stillSince >= 0.20
+                            && distance(p, exitOrigin) < 1) {
+                        parkRetried = true;
+                        stopDrive();
+                        follow(route.park(p));
+                        RobotLog.ww(name, "PARK stalled at launch, retry at %.2f s", now);
+                    }
                     break;
                 default: break;
             }
@@ -377,65 +373,121 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
 
         private void collect(double now, Pose p, double off) {
             boolean flower = stage == Stage.FAR_FLOWER || stage == Stage.SIDE_FLOWER;
-            Pose canonical = route.asRed(p), canonicalGoal = route.asRed(goal);
             if (!pickupHeight && off <= (flower ? 18 : 13)) {
                 intake.setLiftPosition(IntakeConstants.LIFT_POSITION);
                 pickupHeight = true;
                 prefeed();
             }
-            boolean atPickup = off <= (flower ? 5.0 : 0.35);
-            if (now - stillSince >= 0.17 && angleError(p, goal) <= 8) {
-                if (stage == Stage.FAR_FLOWER) atPickup |= Math.abs(canonical.x() - canonicalGoal.x()) < 2 && canonical.y() >= 123.0 && off <= 13;
-                else if (stage == Stage.SIDE_FLOWER) atPickup |= Math.abs(canonical.y() - canonicalGoal.y()) < 2 && canonical.x() <= 18 && off <= 10;
-                else atPickup |= off <= (stage == Stage.RETURN ? 0.35 : 2.5);
+            // At a wall the chassis may stop short. Confirm contact and collect at the same time.
+            // Never count time moving through the wider contact zone or outside it.
+            boolean atEnd = off <= 0.35;
+            boolean close = atEnd || (flower && off <= 5.0);
+            if (!close && !inContactZone(p, off)) {
+                contactSince = -1;
+            } else {
+                if (contactSince < 0) contactSince = now;
+                if (!close) contactSince = Math.max(contactSince, stillSince);
             }
-            if (!atPickup) contactSince = -1;
-            else if (contactSince < 0) contactSince = now;
-            double dwell = flower ? 0.65 : stage == Stage.PARTNER ? 0.45 : 0.35;
-            if (contactSince >= 0 && now - contactSince >= dwell) {
+
+            double dwell = flower ? FLOWER_PICKUP_SECONDS
+                    : stage == Stage.PARTNER ? PARTNER_PICKUP_SECONDS : GARDEN_PICKUP_SECONDS;
+            // A slow approach through the last five inches is not by itself a Flower pickup.
+            boolean arrived = atEnd || now - stillSince >= CONTACT_STILL_SECONDS;
+            if (arrived && contactSince >= 0 && now - contactSince >= dwell) {
                 if (flower) flowerContact = p;
-                if (stage == Stage.GARDEN) pickupSpot = p;
+                // Continue pulling balls in with the gate closed throughout the return trip.
                 begin(after(stage));
-            } else if (now - entered > (flower ? FLOWER_TIMEOUT_SECONDS : stage == Stage.RETURN ? 1.25 : 4.0)) {
+            } else if (now - entered > (flower ? FLOWER_TIMEOUT_SECONDS : 4.0)) {
                 fail("pickup timeout");
             }
         }
 
+        private boolean inContactZone(Pose p, double off) {
+            if (angleError(p, goal) > 8) return false;
+            if (stage == Stage.GARDEN || stage == Stage.PARTNER) return off <= 2.5;
+            Pose canonical = route.asRed(p), canonicalGoal = route.asRed(goal);
+            if (stage == Stage.FAR_FLOWER) {
+                return Math.abs(canonical.x() - canonicalGoal.x()) < 2 && canonical.y() >= 123.0 && off <= 13;
+            }
+            return Math.abs(canonical.y() - canonicalGoal.y()) < 2 && canonical.x() <= 18 && off <= 10;
+        }
+
         private void shoot(double now, Pose p, double off) {
             if (gateOpened >= 0) {
-                if (feedStarted < 0 && now - gateOpened >= GateConstants.PRE_OPEN_SECONDS) {
-                    intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.AUTO_FIRE_FEED_MOTOR_POWER);
-                    feedStarted = now;
+                feedVolley(now);
+                return;
+            }
+            if (shotReadySince >= 0) {
+                double wait = now - shotReadySince;
+                if (stage == Stage.PRELOAD) {
+                    double rpm = shooter.getFilteredRpm();
+                    boolean atSpeed = Double.isFinite(rpm) && rpm > 0
+                            && Math.abs(shooter.getTargetRpm() - rpm) <= PRELOAD_RPM_TOLERANCE;
+                    if (!atSpeed) preloadRpmSince = -1;
+                    else if (preloadRpmSince < 0) preloadRpmSince = now;
+                    if (preloadRpmSince < 0 || now - preloadRpmSince < PRELOAD_RPM_STABLE_SECONDS) {
+                        shotStatus = String.format("首轮等达速 %.0f / %.0f RPM", rpm, shooter.getTargetRpm());
+                        return;
+                    }
                 }
-                if (feedStarted >= 0 && now - feedStarted >= VOLLEY_MS / 1000.0) {
-                    stopFeed();
-                    volleys++;
-                    begin(after(stage));
+                if (wait < PRE_SHOT_SECONDS) {
+                    shotStatus = String.format("射前等待 %.2f / %.2f s", wait, PRE_SHOT_SECONDS);
+                    return;
                 }
+                gate.setOpen(true);
+                intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.AUTO_FIRE_FEED_MOTOR_POWER);
+                gateOpened = feedStarted = clock.seconds();
+                shotStatus = String.format("定时送料 0.00 / %.2f s", VOLLEY_SECONDS);
+                RobotLog.ii(name, "%s feeding at %.2f s after %.2f s wait, target %.0f RPM, measured %.0f RPM", step,
+                        feedStarted, wait, shooter.getTargetRpm(), shooter.getFilteredRpm());
+                if (scoopClear(p)) raiseScoop();
+                else raiseScoopWhenClear = true;
                 return;
             }
             if (handleBlockedExit(now, p)) return;
             if (off < 40) prefeed();
-            boolean rpmReady = Math.abs(shooter.getTargetRpm() - shooter.getFilteredRpm()) <= RPM_TOLERANCE;
-            if (!rpmReady) rpmSince = -1;
-            else if (rpmSince < 0) rpmSince = now;
-            boolean aimed = !turretAim.isInDeadZone() && Double.isFinite(turretAim.getTargetDistanceCm())
-                    && Math.abs(turret.getEstimatedOffsetDegrees(System.nanoTime() / 1e9) - turret.getOffsetDegrees()) <= 2;
-            boolean ready = off <= 1.25 && angleError(p, goal) <= 5 && now - stillSince >= 0.10
-                    && rpmSince >= 0 && now - rpmSince >= 0.10 && aimed;
-            if (ready && prefeedSince >= 0 && now - prefeedSince >= 1) {
-                RobotLog.ii(name, "%s gate open at %.2f s, %.2f in off, %.1f cm, %.0f RPM", step, now, off,
-                        turretAim.getTargetDistanceCm(), shooter.getFilteredRpm());
-                intake.stop();
-                gate.setOpen(true);
-                // The scoop goes up with the volley, or on the way to the next stop if it is still over the FLOWER.
-                if (scoopClear(p)) raiseScoop();
-                else raiseScoopWhenClear = true;
-                gateOpened = now;
-            } else if (now - entered > (stage == Stage.PRELOAD ? 3.0 : SHOT_TIMEOUT_SECONDS)) {
-                fail(String.format("shot not ready: error %.1f in, heading error %.1f deg, RPM %.0f", off,
-                        angleError(p, goal), shooter.getFilteredRpm()));
+
+            double heading = angleError(p, goal);
+            boolean side = stage == Stage.SIDE_SHOT;
+            boolean parkApproach = side && off <= 4 && heading <= 10 && scoopClear(p);
+            boolean atGoal = side ? parkApproach && off <= 2.5 && heading <= 8
+                    : off <= 1.25 && heading <= 5;
+            if (atGoal) {
+                stopDrive();
+                shotReadySince = clock.seconds();
+                shotStatus = String.format("射前等待 0.00 / %.2f s", PRE_SHOT_SECONDS);
+                RobotLog.ii(name, "%s arrived at %.2f s, %.2f in off; wait %.2f s", step,
+                        shotReadySince, off, PRE_SHOT_SECONDS);
+                return;
             }
+            shotStatus = "前往射击点";
+
+            boolean late = now - stillSince >= 0.06 && now >= DEADLINE_SECONDS - PARK_RESERVE_SECONDS;
+            if (parkApproach && (late || now - entered >= SHOT_TIMEOUT_SECONDS)) {
+                parkReason = shotStatus;
+                RobotLog.ww(name, "%s skipped at %.2f s: %.2f in, %.1f deg", step, now, off, heading);
+                begin(Stage.PARK);
+            } else if (now - entered > (stage == Stage.PRELOAD ? 3.0 : SHOT_TIMEOUT_SECONDS)) {
+                fail(String.format("%s: %.1f in, %.1f deg", shotStatus, off, heading));
+            }
+        }
+
+        private void feedVolley(double now) {
+            double duration = now - feedStarted;
+            if (duration < VOLLEY_SECONDS) {
+                shotStatus = String.format("定时送料 %.2f / %.2f s", duration, VOLLEY_SECONDS);
+                return;
+            }
+            stopFeed();
+            volleys++;
+            RobotLog.ii(name, "%s timed feed complete in %.2f s", step, duration);
+            // The next path starts immediately, with no post-shot dwell or requalification.
+            begin(after(stage));
+        }
+
+        private void stopDrive() {
+            follower.stop();
+            follower.drivetrain.stop();
         }
 
         private boolean scoopClear(Pose p) {
@@ -494,8 +546,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
             // If stopped against a FLOWER, leave the stationary scoop where it is.
             // A normal volley raised it after the chassis cleared the fixture.
             shooter.stop();
-            follower.stop();
-            follower.drivetrain.stop();
+            stopDrive();
         }
     }
 }

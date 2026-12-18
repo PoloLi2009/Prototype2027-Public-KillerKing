@@ -98,7 +98,7 @@ abstract class AutoRoute {
     }
 
     static final class ThreeTips extends AutoRoute {
-        final Pose start, garden, gardenShot, farFlower, farShot, partner, partnerShot, sideFlower, sideShot, square, end;
+        final Pose start, garden, gardenShot, farFlower, farShot, partner, partnerShot, sideFlower, sideShot, end;
 
         ThreeTips(boolean blue) {
             super(blue);
@@ -111,8 +111,7 @@ abstract class AutoRoute {
             partnerShot = pose(33.2, 26.8, 270);
             sideFlower = pose(9.035, 46.6183, 180);
             sideShot = pose(27.7, 32.1, 180);
-            square = pose(8, 64, 270);
-            end = pose(8, 88.5, 270);
+            end = pose(11.9513, 94.5223, 0.1336);
         }
 
         Path farScoopClearance(Pose from) {
@@ -123,7 +122,9 @@ abstract class AutoRoute {
         }
 
         Path gardenPickup() {
-            return Paths.curve(start, pose(37.7001, 12.3667, 0), pose(7.6473, 26.5441, 0), garden).constant(garden);
+            Pose approach = pose(6.9632, 24, 270);
+            return Paths.path(Paths.curve(start, pose(37.7001, 24, 0), pose(6.9632, 38, 0), approach).constant(garden),
+                    Paths.line(approach, garden).constant(garden));
         }
 
         // Turn while traversing the open x=30.5 lane. Arrive already facing the Far flower.
@@ -166,14 +167,9 @@ abstract class AutoRoute {
             return Paths.curve(from, pose(28, asRed(from).y(), 0), pose(26, 36, 0), sideShot).constant(sideShot);
         }
 
-        Path lineUp(Pose from) {
-            Pose turned = pose(19, 56, 270);
-            return Paths.path(Paths.curve(from, pose(30, 44, 0), pose(24, 52, 0), turned).linear(from, turned),
-                    cap(Paths.curve(turned, pose(14, 59, 0), pose(8, 60, 0), square).constant(square), 22));
-        }
-
-        Path push() {
-            return cap(Paths.line(square, end).constant(end), 20);
+        Path park(Pose from) {
+            // Same parking endpoint as TwoTips, starting at the actual final shot pose.
+            return Paths.curve(from, pose(36.1682, 94.5788, 0), end).linear(from, end);
         }
     }
 }

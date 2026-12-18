@@ -108,16 +108,17 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
             }
         }, hiveLights));
         Turret turret = new Turret(hardwareMap);
-        vision = new Vision(hardwareMap, alliance);
-        visionUpdateCommand = new VisionUpdateCommand(vision, pinpoint, turret,
-                hiveLights::flashAlignmentComplete,
-                () -> gamepad1.right_trigger > IntakeConstants.TRIGGER_DEADZONE);
-        vision.setDefaultCommand(visionUpdateCommand);
-
-        drive.setDefaultCommand(new DriveCommand(drive, gamepad1));
         feedCommand = new FeedCommand(intake, gate, gamepad1, this::getRuntime,
                 this::isShotLocked, tuneShooter ? IntakeConstants.FIRE_FEED_MOTOR_POWER : MATCH_FIRE_FEED_POWER);
         intake.setDefaultCommand(feedCommand);
+        vision = new Vision(hardwareMap, alliance);
+        visionUpdateCommand = new VisionUpdateCommand(vision, pinpoint, turret,
+                hiveLights::flashAlignmentComplete,
+                () -> gamepad1.right_trigger > IntakeConstants.TRIGGER_DEADZONE,
+                () -> !tuneShooter && feedCommand.isFeedingShot());
+        vision.setDefaultCommand(visionUpdateCommand);
+
+        drive.setDefaultCommand(new DriveCommand(drive, gamepad1));
         turretAimCommand = new TurretAimCommand(visionUpdateCommand::getAimPose, vision::isBlueAlliance, turret);
         turret.setDefaultCommand(turretAimCommand);
         shooter.setDefaultCommand(new ShooterCommand(shooter, this::getRuntime, turretAimCommand::getTargetDistanceCm));
@@ -191,8 +192,8 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
                     ? DriveConstants.RED_DRIVER_FORWARD_FIELD_DEGREES
                     : DriveConstants.BLUE_DRIVER_FORWARD_FIELD_DEGREES)
                     - startPose.getHeading(AngleUnit.DEGREES));
-            schedule(drive.getDefaultCommand(), visionUpdateCommand,
-                    turretAimCommand, shooter.getDefaultCommand(), feedCommand,
+            schedule(drive.getDefaultCommand(), feedCommand, visionUpdateCommand,
+                    turretAimCommand, shooter.getDefaultCommand(),
                     hiveLights.getDefaultCommand(), shooterTelemetry);
             while (opModeIsActive()) {
                 run();

@@ -10,24 +10,24 @@
     {
       "id": "kk30-01",
       "color": "#15887e",
-      "name": "01 Garden / 0.35 s",
-      "waitBeforeMs": 2110,
-      "waitAfterMs": 350,
-      "waitBeforeName": "Start volley (nominal)",
-      "waitAfterName": "Garden pickup",
+      "name": "01 Garden / wider upper arc",
+      "waitBeforeMs": 1600,
+      "waitAfterMs": 0,
+      "waitBeforeName": "Preload wait 300 ms + feed 1300 ms",
+      "waitAfterName": "",
       "kind": "atomic",
       "endPoint": {
         "x": 6.9632,
-        "y": 9.9654
+        "y": 24
       },
       "controlPoints": [
         {
           "x": 37.7001,
-          "y": 12.3667
+          "y": 24
         },
         {
-          "x": 7.6473,
-          "y": 26.5441
+          "x": 6.9632,
+          "y": 38
         }
       ],
       "heading": {
@@ -53,47 +53,11 @@
       }
     },
     {
-      "id": "kk30-02",
-      "color": "#c36330",
-      "name": "01 Back off",
+      "id": "kk30-01-straight",
+      "color": "#15887e",
+      "name": "01 Garden / straight intake approach",
       "waitBeforeMs": 0,
-      "waitAfterMs": 0,
-      "waitBeforeName": "",
-      "waitAfterName": "",
-      "kind": "atomic",
-      "endPoint": {
-        "x": 6.9632,
-        "y": 11.933904
-      },
-      "controlPoints": [],
-      "heading": {
-        "type": "constant",
-        "degrees": 270.0,
-        "startDeg": 270.0,
-        "endDeg": 270.0,
-        "reverse": false,
-        "piecewiseHeading": {
-          "segments": [
-            {
-              "startProgress": 0,
-              "endProgress": 1,
-              "interpolationType": "linear",
-              "reversed": false,
-              "parameters": {
-                "startDeg": 0,
-                "endDeg": 0
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "kk30-03",
-      "color": "#307fb7",
-      "name": "01 Return / 0.35 s",
-      "waitBeforeMs": 0,
-      "waitAfterMs": 350,
+      "waitAfterMs": 160,
       "waitBeforeName": "",
       "waitAfterName": "Garden pickup",
       "kind": "atomic",
@@ -210,9 +174,9 @@
       "color": "#59a14f",
       "name": "02 Garden shot",
       "waitBeforeMs": 0,
-      "waitAfterMs": 1220,
+      "waitAfterMs": 1600,
       "waitBeforeName": "",
-      "waitAfterName": "Garden volley",
+      "waitAfterName": "Wait 300 ms + feed 1300 ms",
       "kind": "atomic",
       "endPoint": {
         "x": 46.5,
@@ -251,11 +215,47 @@
       }
     },
     {
+      "id": "kk30-clearance",
+      "color": "#9760a2",
+      "name": "03 Far flower / back up 10 cm while lowering scoop",
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 46.5,
+        "y": 117.86299212598425
+      },
+      "controlPoints": [],
+      "heading": {
+        "type": "constant",
+        "degrees": 90.0,
+        "startDeg": 90.0,
+        "endDeg": 90.0,
+        "reverse": false,
+        "piecewiseHeading": {
+          "segments": [
+            {
+              "startProgress": 0,
+              "endProgress": 1,
+              "interpolationType": "linear",
+              "reversed": false,
+              "parameters": {
+                "startDeg": 0,
+                "endDeg": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "kk30-07",
       "color": "#9760a2",
       "name": "03 Far flower contact",
       "waitBeforeMs": 0,
-      "waitAfterMs": 820,
+      "waitAfterMs": 380,
       "waitBeforeName": "",
       "waitAfterName": "Far FLOWER contact and pickup",
       "kind": "atomic",
@@ -291,9 +291,9 @@
       "color": "#d1495b",
       "name": "04 Far shot",
       "waitBeforeMs": 0,
-      "waitAfterMs": 1220,
+      "waitAfterMs": 1600,
       "waitBeforeName": "",
-      "waitAfterName": "Far volley and scoop up",
+      "waitAfterName": "Wait 300 ms + feed 1300 ms",
       "kind": "atomic",
       "endPoint": {
         "x": 34.7,
@@ -422,7 +422,7 @@
       "color": "#3d405b",
       "name": "05 Partner preloads",
       "waitBeforeMs": 0,
-      "waitAfterMs": 450,
+      "waitAfterMs": 220,
       "waitBeforeName": "",
       "waitAfterName": "Partner pickup",
       "kind": "atomic",
@@ -467,9 +467,9 @@
       "color": "#81b29a",
       "name": "06 Partner shot",
       "waitBeforeMs": 0,
-      "waitAfterMs": 1220,
+      "waitAfterMs": 1600,
       "waitBeforeName": "",
-      "waitAfterName": "Partner volley",
+      "waitAfterName": "Wait 300 ms + feed 1300 ms",
       "kind": "atomic",
       "endPoint": {
         "x": 33.2,
@@ -561,7 +561,7 @@
       "color": "#5e548e",
       "name": "07 Side flower contact",
       "waitBeforeMs": 0,
-      "waitAfterMs": 820,
+      "waitAfterMs": 380,
       "waitBeforeName": "",
       "waitAfterName": "Side FLOWER contact and pickup",
       "kind": "atomic",
@@ -597,9 +597,9 @@
       "color": "#15887e",
       "name": "08 Side shot",
       "waitBeforeMs": 0,
-      "waitAfterMs": 1220,
+      "waitAfterMs": 1600,
       "waitBeforeName": "",
-      "waitAfterName": "Side volley and scoop up",
+      "waitAfterName": "Wait 300 ms + feed 1300 ms",
       "kind": "atomic",
       "endPoint": {
         "x": 27.7,
@@ -640,31 +640,27 @@
     {
       "id": "kk30-16",
       "color": "#15887e",
-      "name": "09 Turn rear toward partner",
+      "name": "09 Direct park",
       "waitBeforeMs": 0,
       "waitAfterMs": 0,
       "waitBeforeName": "",
       "waitAfterName": "",
       "kind": "atomic",
       "endPoint": {
-        "x": 19.0,
-        "y": 56.0
+        "x": 11.9513,
+        "y": 94.5223
       },
       "controlPoints": [
         {
-          "x": 30.0,
-          "y": 44.0
-        },
-        {
-          "x": 24.0,
-          "y": 52.0
+          "x": 36.1682,
+          "y": 94.5788
         }
       ],
       "heading": {
         "type": "linear",
-        "degrees": 270.0,
+        "degrees": 0.1336,
         "startDeg": 180.0,
-        "endDeg": 270.0,
+        "endDeg": 0.1336,
         "reverse": false,
         "piecewiseHeading": {
           "segments": [
@@ -674,89 +670,8 @@
               "interpolationType": "linear",
               "reversed": false,
               "parameters": {
-                "startDeg": 0,
-                "endDeg": 0
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "kk30-17",
-      "color": "#c36330",
-      "name": "09 Align rear face",
-      "waitBeforeMs": 0,
-      "waitAfterMs": 60,
-      "waitBeforeName": "",
-      "waitAfterName": "Confirm square",
-      "kind": "atomic",
-      "endPoint": {
-        "x": 8.0,
-        "y": 64.0
-      },
-      "controlPoints": [
-        {
-          "x": 14.0,
-          "y": 59.0
-        },
-        {
-          "x": 8.0,
-          "y": 60.0
-        }
-      ],
-      "heading": {
-        "type": "constant",
-        "degrees": 270.0,
-        "startDeg": 270.0,
-        "endDeg": 270.0,
-        "reverse": false,
-        "piecewiseHeading": {
-          "segments": [
-            {
-              "startProgress": 0,
-              "endProgress": 1,
-              "interpolationType": "linear",
-              "reversed": false,
-              "parameters": {
-                "startDeg": 0,
-                "endDeg": 0
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "kk30-18",
-      "color": "#307fb7",
-      "name": "09 Park push",
-      "waitBeforeMs": 0,
-      "waitAfterMs": 0,
-      "waitBeforeName": "",
-      "waitAfterName": "",
-      "kind": "atomic",
-      "endPoint": {
-        "x": 8.0,
-        "y": 88.5
-      },
-      "controlPoints": [],
-      "heading": {
-        "type": "constant",
-        "degrees": 270.0,
-        "startDeg": 270.0,
-        "endDeg": 270.0,
-        "reverse": false,
-        "piecewiseHeading": {
-          "segments": [
-            {
-              "startProgress": 0,
-              "endProgress": 1,
-              "interpolationType": "linear",
-              "reversed": false,
-              "parameters": {
-                "startDeg": 0,
-                "endDeg": 0
+                "startDeg": 180.0,
+                "endDeg": 0.1336
               }
             }
           ]
@@ -957,14 +872,6 @@
     },
     {
       "kind": "path",
-      "lineId": "kk30-02"
-    },
-    {
-      "kind": "path",
-      "lineId": "kk30-03"
-    },
-    {
-      "kind": "path",
       "lineId": "kk30-04"
     },
     {
@@ -974,6 +881,10 @@
     {
       "kind": "path",
       "lineId": "kk30-06"
+    },
+    {
+      "kind": "path",
+      "lineId": "kk30-clearance"
     },
     {
       "kind": "path",

@@ -45,9 +45,9 @@ public final class VisionPortCheck {
         Field f=TelemetryPacket.class.getDeclaredField("data"); f.setAccessible(true); return (Map<String,String>)f.get(p);
     }
     private static Pose2D thresholdCycle(Pose2D od, Pose2D visual) {
-        VisionCalibration calibration=new VisionCalibration();calibration.update(0,od,null,null,0,0,false,true);
+        VisionCalibration calibration=new VisionCalibration();calibration.update(0,od,null,null,0,0,false,false,true);
         Pose2D correction=null;
-        for(int i=0;i<3;i++)correction=calibration.update(.1+i*.03,od,visual,frame(.09+i*.03,0,0,0),0,0,false,true);
+        for(int i=0;i<3;i++)correction=calibration.update(.1+i*.03,od,visual,frame(.09+i*.03,0,0,0),0,0,false,false,true);
         return correction;
     }
     public static void main(String[] args)throws Exception {
@@ -80,24 +80,42 @@ public final class VisionPortCheck {
         h.record(2_000_000_000L,od,40,0);check(h.chassisAtCapture(f)==null,"history gap discards old exposure");
 
         var c=new VisionCalibration();Pose2D visual=pose(90,72,0);
-        c.update(.50,od,null,null,0,0,false,true);
-        check(c.update(.60,od,visual,frame(.59,0,0,0),0,0,false,true)==null,"auto requires frame one");
-        check(c.update(.61,od,visual,frame(.59,0,0,0),0,0,false,true)==null,"same camera frame not counted twice");
-        check(c.update(.63,od,visual,frame(.62,0,0,0),0,0,false,true)==null,"auto requires frame two");
-        var corrected=c.update(.66,od,visual,frame(.65,0,0,0),0,0,false,true);
+        c.update(.50,od,null,null,0,0,false,false,true);
+        check(c.update(.60,od,visual,frame(.59,0,0,0),0,0,false,false,true)==null,"auto requires frame one");
+        check(c.update(.61,od,visual,frame(.59,0,0,0),0,0,false,false,true)==null,"same camera frame not counted twice");
+        check(c.update(.63,od,visual,frame(.62,0,0,0),0,0,false,false,true)==null,"auto requires frame two");
+        var corrected=c.update(.66,od,visual,frame(.65,0,0,0),0,0,false,false,true);
         check(corrected!=null,"three distinct stable deltas correct odometry");close(x(corrected),90,"mean correction X");close(heading(corrected),0,"mean correction heading");
         c.markApplied(.66,.65);
-        check(c.update(.67,od,visual,frame(.65,0,0,0),0,0,false,true)==null,"physical frame only applied once");
+        check(c.update(.67,od,visual,frame(.65,0,0,0),0,0,false,false,true)==null,"physical frame only applied once");
         c=new VisionCalibration();
-        for(int i=0;i<8;i++)check(c.update(1+i*.1,od,visual,frame(.99+i*.1,0,0,0),0,0,true,true)==null,
-                "RT never initiates correction even with valid stable vision and large error");
-        c.force(3);check(c.update(3.01,od,visual,frame(3,0,0,0),99,99,true,true)!=null,"B bypasses low-speed three-frame gate");
-        c=new VisionCalibration();c.force(3);c.update(4.1,od,null,null,0,0,true,true);
-        check(c.update(4.2,od,visual,frame(4.19,0,0,0),0,0,true,true)==null,"B timeout prevents a late forced rewrite");
-        c=new VisionCalibration();c.update(0,od,null,null,0,0,false,true);
-        for(int i=0;i<7;i++)check(c.update(.1+i*.03,od,visual,frame(.09+i*.03,0,0,0),11,0,false,true)==null,"high speed cannot automatic-correct");
-        c=new VisionCalibration();c.update(0,od,null,null,0,0,false,true);
-        for(int i=0;i<7;i++)check(c.update(.1+i*.03,od,pose(90+i*2,72,0),frame(.09+i*.03,0,0,0),0,0,false,true)==null,"inconsistent three-frame correction rejected");
+        for(int i=0;i<8;i++)check(c.update(1+i*.1,od,visual,frame(.99+i*.1,0,0,0),0,0,true,false,true)==null,
+                "RT without active shot feeding does not trigger correction");
+        c.force(3);check(c.update(3.01,od,visual,frame(3,0,0,0),99,99,true,false,true)!=null,"B bypasses low-speed three-frame gate");
+        c=new VisionCalibration();c.force(3);c.update(4.1,od,null,null,0,0,true,false,true);
+        check(c.update(4.2,od,visual,frame(4.19,0,0,0),0,0,true,false,true)==null,"B timeout prevents a late forced rewrite");
+        c=new VisionCalibration();c.update(0,od,null,null,0,0,false,false,true);
+        for(int i=0;i<7;i++)check(c.update(.1+i*.03,od,visual,frame(.09+i*.03,0,0,0),11,0,false,false,true)==null,"high speed cannot automatic-correct");
+        c=new VisionCalibration();c.update(0,od,null,null,0,0,false,false,true);
+        for(int i=0;i<7;i++)check(c.update(.1+i*.03,od,pose(90+i*2,72,0),frame(.09+i*.03,0,0,0),0,0,false,false,true)==null,"inconsistent three-frame correction rejected");
+
+        c = new VisionCalibration();
+        check(c.update(5, od, visual, frame(4.99, 0, 0, 0), 20, 15, true, true, true) == null,
+                "shot correction rejects a frame exposed before feeding");
+        check(c.update(5.01, od, null, null, 20, 15, true, true, true) == null,
+                "shot can continue feeding while waiting for valid vision");
+        check(c.update(5.04, od, visual, frame(5.02, 0, 0, 0), 20, 15, true, true, true) == visual,
+                "first usable frame during feeding corrects full pose even while moving");
+        c.markApplied(5.04, 5.02);
+        check(c.update(5.07, od, visual, frame(5.06, 0, 0, 0), 0, 0, true, true, true) == null,
+                "a held trigger allows only one automatic shot rewrite");
+        c.update(5.10, od, null, null, 0, 0, false, false, true);
+        c.update(5.20, od, null, null, 0, 0, true, true, true);
+        check(c.update(5.24, od, visual, frame(5.22, 0, 0, 0), 0, 0, true, true, true) != null,
+                "a new volley can correct even within the idle cooldown");
+        c.update(5.25, od, null, null, 0, 0, false, false, true);
+        check(c.update(5.27, od, visual, frame(5.26, 0, 0, 0), 20, 15, false, false, true) == null,
+                "releasing the trigger cancels unfulfilled shot correction");
 
         // Exercise each independent source threshold, including exact boundaries.
         Pose2D center=pose(72,72,0);
@@ -116,25 +134,25 @@ public final class VisionPortCheck {
         angle=Math.toRadians(45+15.01);
         Pose2D headingOnly=pose(tx-r*Math.cos(angle),ty-r*Math.sin(angle),15.01);
         check(thresholdCycle(nearTarget,headingOnly)!=null,"heading-only error over 15 degrees triggers with matching aim and under 10cm");
-        c=new VisionCalibration();c.update(0,center,null,null,0,0,false,true);
-        for(int i=0;i<3;i++)check(c.update(.1+i*.03,pose(72,71.99,0),pose(72,72.01,0),frame(.09+i*.03,0,0,0),0,0,false,true)==null,
+        c=new VisionCalibration();c.update(0,center,null,null,0,0,false,false,true);
+        for(int i=0;i<3;i++)check(c.update(.1+i*.03,pose(72,71.99,0),pose(72,72.01,0),frame(.09+i*.03,0,0,0),0,0,false,false,true)==null,
                 "poses across half-field boundary compare against the same CELL");
         check(c.getAimErrorDegrees()<.1,"CELL boundary cannot create a false aim-angle jump");
-        c=new VisionCalibration();c.update(0,center,null,null,0,0,false,true);
-        check(c.update(.10,center,pose(72,72,179),frame(.09,0,0,0),0,0,false,true)==null,"wrapped heading sample one");
-        check(c.update(.13,center,pose(72,72,180),frame(.12,0,0,0),0,0,false,true)==null,"wrapped heading sample two");
-        corrected=c.update(.16,center,pose(72,72,-179),frame(.15,0,0,0),0,0,false,true);
+        c=new VisionCalibration();c.update(0,center,null,null,0,0,false,false,true);
+        check(c.update(.10,center,pose(72,72,179),frame(.09,0,0,0),0,0,false,false,true)==null,"wrapped heading sample one");
+        check(c.update(.13,center,pose(72,72,180),frame(.12,0,0,0),0,0,false,false,true)==null,"wrapped heading sample two");
+        corrected=c.update(.16,center,pose(72,72,-179),frame(.15,0,0,0),0,0,false,false,true);
         check(corrected!=null,"stable headings around +/-180 degrees confirm");close(wrap(heading(corrected)-180),0,"circular mean avoids erroneous zero heading");
         c=new VisionCalibration();c.force(0);
-        check(c.update(.01,center,pose(72.01,72,0),frame(.009,0,0,0),99,99,true,true)!=null,
+        check(c.update(.01,center,pose(72.01,72,0),frame(.009,0,0,0),99,99,true,false,true)!=null,
                 "manual B can correct a sub-threshold error while firing and moving");
         c.markApplied(.01,.009);
-        c.update(.02,center,null,null,0,0,false,true);
-        check(c.update(.10,center,visual,frame(.09,0,0,0),0,0,false,true)==null,"cooldown confirmation one");
-        check(c.update(.13,center,visual,frame(.12,0,0,0),0,0,false,true)==null,"cooldown confirmation two");
-        check(c.update(.16,center,visual,frame(.15,0,0,0),0,0,false,true)==null,"three stable frames cannot bypass 300ms cooldown");
-        check(c.update(.30,center,visual,frame(.29,0,0,0),0,0,false,true)==null,"still cooling down before 300ms");
-        check(c.update(.32,center,visual,frame(.31,0,0,0),0,0,false,true)!=null,"confirmed automatic correction resumes after cooldown");
+        c.update(.02,center,null,null,0,0,false,false,true);
+        check(c.update(.10,center,visual,frame(.09,0,0,0),0,0,false,false,true)==null,"cooldown confirmation one");
+        check(c.update(.13,center,visual,frame(.12,0,0,0),0,0,false,false,true)==null,"cooldown confirmation two");
+        check(c.update(.16,center,visual,frame(.15,0,0,0),0,0,false,false,true)==null,"three stable frames cannot bypass 300ms cooldown");
+        check(c.update(.30,center,visual,frame(.29,0,0,0),0,0,false,false,true)==null,"still cooling down before 300ms");
+        check(c.update(.32,center,visual,frame(.31,0,0,0),0,0,false,false,true)!=null,"confirmed automatic correction resumes after cooldown");
 
         LLResult result=new LLResult();result.pose=raw(30,12,0,0);Limelight3A camera=new Limelight3A();camera.latest=result;
         Vision v=new Vision(new HardwareMap(Map.of("limelight",camera)),Alliance.BLUE);v.periodic();check(v.getObservation()!=null,"one source-qualified tag enough");
@@ -167,21 +185,73 @@ public final class VisionPortCheck {
         turret.setOffsetDegrees(0);
         v=new Vision(hw,Alliance.BLUE);result.timestamp=3;result.valid=false;final int[] callbacks={0};List<TelemetryPacket>packets=new ArrayList<>();
         Gamepad gp=new Gamepad();
-        VisionUpdateCommand command=new VisionUpdateCommand(v,pinpoint,turret,()->callbacks[0]++,()->gp.right_trigger>.05,packets::add);
+        Intake intake=new Intake(hw);Gate gate=new Gate(hw);FeedCommand feed=new FeedCommand(intake,gate,gp,()->runtime,()->false);
+        VisionUpdateCommand command=new VisionUpdateCommand(v,pinpoint,turret,()->callbacks[0]++,()->gp.right_trigger>.05,feed::isFeedingShot,packets::add);
         Field histField=VisionUpdateCommand.class.getDeclaredField("history");histField.setAccessible(true);VisionPoseHistory hist=(VisionPoseHistory)histField.get(command);
         long now=System.nanoTime();for(int i=0;i<80;i++)hist.record(now-850_000_000L+i*10_000_000L,od,0,0);
-        Intake intake=new Intake(hw);Gate gate=new Gate(hw);FeedCommand feed=new FeedCommand(intake,gate,gp,()->runtime,()->false);
-        feed.initialize();gp.right_trigger=1;runtime=0;feed.execute();check(gate.isOpen(),"RT immediately opens gate without vision");
-        runtime=.101;feed.execute();close(intake.getFeedPower(),.75,"firing starts without vision");v.periodic();command.execute();check(pinpoint.getRewriteCount()==0,"no invalid camera rewrite");
-        Map<String,String>d=data(packets.get(packets.size()-1));close(Double.parseDouble(d.get("LL_valid")),0,"Dashboard invalid flag");close(Double.parseDouble(d.get("OD_minus_LL_X_cm")),0,"invalid Dashboard X zero");
-        result.valid=true;result.timestamp=4;v.periodic();command.execute();check(pinpoint.getRewriteCount()==0&&callbacks[0]==0,"pressing shooter with valid vision neither rewrites Pinpoint nor flashes calibration light");
-        command.forceVisionAlignment();command.execute();check(pinpoint.getRewriteCount()==1&&callbacks[0]==1,"manual B during shooting rewrites hardware once and flashes blue");
-        close(x(pinpoint.getPose()),84,"real device mapped X");close(y(pinpoint.getPose()),42,"real device mapped Y");close(heading(pinpoint.getPose()),0,"real device chassis heading");
-        command.execute();check(pinpoint.getRewriteCount()==1,"same valid frame not reapplied");runtime=.3;feed.execute();close(intake.getFeedPower(),.75,"calibration does not pause shooting");
-        result.valid=false;v.periodic();command.forceVisionAlignment();command.execute();
-        gp.right_trigger=0;runtime=.4;feed.execute();result.valid=true;result.timestamp=5;v.periodic();command.execute();
-        check(pinpoint.getRewriteCount()==2&&callbacks[0]==2,"releasing RT does not cancel a separately requested manual B calibration");
+        feed.initialize();
+        gp.right_trigger=1;
+        runtime=0;
+        feed.execute();
+        check(gate.isOpen() && !feed.isFeedingShot(), "RT immediately opens gate before actual feeding");
+        result.valid=true;
+        result.timestamp=4;
+        v.periodic();
+        command.execute();
+        check(pinpoint.getRewriteCount()==0, "no automatic rewrite during mechanical gate opening");
+        result.valid=false;
+        runtime=.101;
+        feed.execute();
+        close(intake.getFeedPower(),.75,"firing starts without vision");
+        check(feed.isFeedingShot(), "shot correction is armed during actual feeding");
+        v.periodic();
+        command.execute();
+        check(pinpoint.getRewriteCount()==0,"no invalid camera rewrite");
+        Map<String,String>d=data(packets.get(packets.size()-1));
+        // Allow a new exposure after the feeding edge with zero synthetic camera latency.
+        result.valid=true;
+        result.latency=0;
+        result.timestamp=5;
+        v.periodic();
+        command.execute();
+        check(pinpoint.getRewriteCount()==1 && callbacks[0]==1, "RT feeding rewrites Pinpoint once and flashes blue");
+        close(x(pinpoint.getPose()),84,"real device mapped X");
+        close(y(pinpoint.getPose()),42,"real device mapped Y");
+        close(heading(pinpoint.getPose()),0,"real device chassis heading");
+        result.timestamp=6;
+        v.periodic();
+        command.execute();
+        check(pinpoint.getRewriteCount()==1,"later frames cannot repeat the shot rewrite");
+        runtime=.3;
+        feed.execute();
+        close(intake.getFeedPower(),.75,"calibration does not pause shooting");
+        command.forceVisionAlignment();
+        command.execute();
+        check(pinpoint.getRewriteCount()==2 && callbacks[0]==2, "manual B still works during shooting");
+        result.valid=false;
+        v.periodic();
+        command.forceVisionAlignment();
+        command.execute();
+        gp.right_trigger=0;
+        runtime=.4;
+        feed.execute();
+        check(!feed.isFeedingShot(), "releasing RT clears shot feeding status");
+        result.valid=true;
+        result.timestamp=7;
+        v.periodic();
+        command.execute();
+        check(pinpoint.getRewriteCount()==3 && callbacks[0]==3,
+                "releasing RT does not cancel a separately requested manual B calibration");
+        result.valid=false;
+        v.periodic();
+        Field dashboard=VisionUpdateCommand.class.getDeclaredField("nextDashboard");
+        dashboard.setAccessible(true);
+        dashboard.setDouble(command, 0);
+        command.execute();
+        d=data(packets.get(packets.size()-1));
+        close(Double.parseDouble(d.get("LL_valid")),0,"Dashboard invalid flag");
+        close(Double.parseDouble(d.get("OD_minus_LL_X_cm")),0,"invalid Dashboard X zero");
         result.valid=false;v.periodic();command.execute();check(command.getAimPose()==pinpoint.getPose(),"lost Tag aiming continues from Pinpoint");
-        System.out.println("Passed "+checks+" vision-port checks: source geometry, turret/frame conversion, timestamps, calibration gates, independent threshold boundaries, no RT calibration, manual B hardware writes, dropout and Dashboard.");
+        System.out.println("Passed "+checks+" vision-port checks: source geometry, turret/frame conversion, timestamps, calibration gates, independent threshold boundaries, one rewrite per shot, manual B hardware writes, dropout and Dashboard.");
     }
 }

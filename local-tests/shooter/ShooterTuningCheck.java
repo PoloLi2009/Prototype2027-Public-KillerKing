@@ -124,6 +124,35 @@ public final class ShooterTuningCheck {
   shooter.toggleDistanceRpm();shooter.setTargetRpm(2500);time+=.02;shooter.updateControl(time,158);close(shooter.getTargetRpm(),2500,"fixed and autonomous targets bypass shaping");
   shooter.toggleFlywheel();time+=.02;shooter.updateControl(time,158);close(shooter.getPower(),0,"off still stops motor immediately");
  }
+ static void feedShotCountCheck(){
+  Motor encoder=new Motor(),follower=new Motor();
+  Shooter shooter=new Shooter(new HardwareMap(Map.of("00",encoder.proxy(),"01",follower.proxy())));
+  shooter.setTargetRpm(3175);
+  shooter.startControl(0);
+  double[] now={0};
+  java.util.function.DoubleConsumer sample=rpm->{
+   encoder.rpm=rpm;now[0]+=.02;shooter.updateControl(now[0],Double.NaN);
+  };
+  sample.accept(3175);sample.accept(2900);
+  shooter.beginFeedShotCount();
+  for(int i=0;i<16;i++)sample.accept(3175+(i%2==0?25:-25));
+  ok(shooter.getFeedShotCount()==0,"ignore pre-feed dip and unloaded ripple");
+  for(int n=1;n<=4;n++){
+   sample.accept(2900);sample.accept(2875);
+   ok(shooter.getFeedShotCount()==n-1,"wait for recovery before declaring ball out");
+   sample.accept(3175);
+   ok(shooter.getFeedShotCount()==n,"count distinct ball recovery "+n);
+   for(int i=0;i<6;i++)sample.accept(3175);
+  }
+  shooter.endFeedShotCount();
+  sample.accept(2900);sample.accept(3175);
+  ok(shooter.getFeedShotCount()==4,"ignore post-feed load");
+  shooter.beginFeedShotCount();
+  ok(shooter.getFeedShotCount()==0,"new feed clears previous volley");
+  sample.accept(2900);sample.accept(3175);sample.accept(2750);sample.accept(3175);
+  ok(shooter.getFeedShotCount()==1,"reject a second trough only 40 ms later");
+  shooter.endFeedShotCount();
+ }
  static void port01EncoderCheck() throws Exception {
   Motor encoder=new Motor(),follower=new Motor();encoder.rpm=1000;follower.rpm=1800;
   Shooter shooter=new Shooter(new HardwareMap(Map.of("00",encoder.proxy(),"01",follower.proxy())));
@@ -171,6 +200,7 @@ public final class ShooterTuningCheck {
   time=.152;matchCommand.execute();close(matchFollower.power,.8,"gamepad step changes motor power next loop");
   Motor nextFollower=new Motor();Shooter next=new Shooter(new HardwareMap(Map.of("00",new Motor().proxy(),"01",nextFollower.proxy())));next.setTargetRpm(2000);next.startControl(.152);next.updateControl(.154,Double.NaN);close(nextFollower.power,.8,"the next OpMode keeps the changed gains");
   next.setGains(0,0,0,.0001);ShooterDashboardConstants.F=.0004;next.updateControl(.156,Double.NaN);close(nextFollower.power,.2,"tuner candidate gains ignore Dashboard edits");
+  feedShotCountCheck();
   port01EncoderCheck();
   webEditCheck();
   distanceCurveCheck();
