@@ -101,7 +101,7 @@ public final class Vision extends SubsystemBase {
         }
         tags = result.getBotposeTagCount();
         if (tags < VisionConstants.minimumBotposeTagCount || usable < VisionConstants.minimumBotposeTagCount) {
-            status = "Need usable selected-alliance HIVE tags"; return;
+            status = "Need at least " + VisionConstants.minimumBotposeTagCount + " usable selected-alliance HIVE tags"; return;
         }
         rawPose = result.getBotpose();
         VisionMath.HiveSolveResult solve = VisionMath.solveHiveFlatPose(rawPose,

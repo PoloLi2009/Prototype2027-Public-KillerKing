@@ -155,8 +155,10 @@ public final class VisionPortCheck {
         check(c.update(.32,center,visual,frame(.31,0,0,0),0,0,false,false,true)!=null,"confirmed automatic correction resumes after cooldown");
 
         LLResult result=new LLResult();result.pose=raw(30,12,0,0);Limelight3A camera=new Limelight3A();camera.latest=result;
-        Vision v=new Vision(new HardwareMap(Map.of("limelight",camera)),Alliance.BLUE);v.periodic();check(v.getObservation()!=null,"one source-qualified tag enough");
+        Vision v=new Vision(new HardwareMap(Map.of("limelight",camera)),Alliance.BLUE);v.periodic();check(v.getObservation()!=null,"two source-qualified tags accepted");
         long capture=v.getObservation().captureNanos;v.periodic();check(v.getObservation().captureNanos==capture,"cached result retains true capture timestamp");
+        result.tags=1;v.periodic();check(v.getObservation()==null,"single botpose tag rejected");result.tags=2;
+        result.fiducialCount=1;v.periodic();check(v.getObservation()==null,"single usable fiducial rejected");result.fiducialCount=2;
         result.valid=false;v.periodic();check(v.getObservation()==null,"invalid new result never falls back");result.valid=true;
         result.pipeline=1;v.periodic();check(v.getObservation()==null,"wrong pipeline rejected");result.pipeline=0;
         result.id=30;v.periodic();check(v.getObservation()==null,"opposite alliance tag rejected");result.id=38;

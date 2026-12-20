@@ -9,7 +9,7 @@ public final class VisionConstants {
     public static final int bluePipelineIndex = 0, redPipelineIndex = 1, pollRateHz = 50;
     public static final long maxResultAgeMs = 200, pipelineInitPollMs = 50;
     public static final double minimumTargetArea = 0.01;
-    public static final int minimumBotposeTagCount = 1;
+    public static final int minimumBotposeTagCount = 2;
     public static final double hivePivotHeightInches = 43.9497007874;
     public static final double maximumHiveTiltDegrees = 35, robotLevelToleranceDegrees = 10;
 
