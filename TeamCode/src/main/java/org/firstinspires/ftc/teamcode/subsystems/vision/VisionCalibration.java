@@ -13,7 +13,8 @@ public final class VisionCalibration {
     private long lastIdleCapture;
     private double slowSince = Double.NaN, lastSuccess = Double.NEGATIVE_INFINITY;
     private double forcedAt = Double.NaN;
-    private double shotFeedingSince = Double.NaN;
+    private double postShotRequestedAt = Double.NaN;
+    private boolean wasFiring, wasFeedingShot;
     private String status = "Waiting for corrected vision";
     private double positionErrorCm = Double.NaN, headingErrorDegrees = Double.NaN, aimErrorDegrees = Double.NaN;
 
@@ -26,8 +27,16 @@ public final class VisionCalibration {
     public Pose2D update(double now, Pose2D odometry, Pose2D visualNow, Vision.Observation frame,
                          double speedCmPerSecond, double turnDegreesPerSecond,
                          boolean firing, boolean feedingShot, boolean blue) {
-        if (!feedingShot) shotFeedingSince = Double.NaN;
-        else if (!Double.isFinite(shotFeedingSince)) shotFeedingSince = now;
+        if (feedingShot) {
+            postShotRequestedAt = Double.NaN;
+        } else if (wasFeedingShot) {
+            postShotRequestedAt = now;
+        }
+        wasFeedingShot = feedingShot;
+        if (firing && !wasFiring) {
+            postShotRequestedAt = Double.NaN;
+        }
+        wasFiring = firing;
         boolean slow = Double.isFinite(speedCmPerSecond) && Double.isFinite(turnDegreesPerSecond)
                 && Math.abs(speedCmPerSecond) <= VisionConstants.maxCalibrationSpeedCmPerSecond
                 && Math.abs(turnDegreesPerSecond) <= VisionConstants.maxCalibrationTurnDegreesPerSecond;
@@ -36,12 +45,15 @@ public final class VisionCalibration {
         if (Double.isFinite(forcedAt) && now - forcedAt > VisionConstants.forcedRequestTimeoutSeconds) {
             forcedAt = Double.NaN; status = "Forced calibration timed out: no usable frame";
         }
+        if (Double.isFinite(postShotRequestedAt) && now - postShotRequestedAt > VisionConstants.forcedRequestTimeoutSeconds) {
+            postShotRequestedAt = Double.NaN; status = "Post-shot calibration timed out: no usable frame";
+        }
         if (frame == null || visualNow == null || odometry == null) {
             positionErrorCm = headingErrorDegrees = aimErrorDegrees = Double.NaN;
             deltas.clear();
             if (!Double.isFinite(forcedAt)) {
-                if (feedingShot && lastSuccess >= shotFeedingSince) status = "RT firing: Limelight calibration applied";
-                else if (feedingShot) status = "RT firing: waiting for usable Limelight pose";
+                if (firing) status = feedingShot ? "RT firing: vision calibration paused" : "RT held: idle calibration paused";
+                else if (Double.isFinite(postShotRequestedAt)) status = "Post-shot: waiting for usable Limelight pose";
                 else status = "Waiting for corrected vision / odometry / turret history";
             }
             return null;
@@ -58,23 +70,19 @@ public final class VisionCalibration {
                 - VisionMath.coordinateYawErrorDegrees(odometry, targetX, targetY, 0)));
         if (frame.timestamp == lastAppliedTimestamp) return null;
         if (Double.isFinite(forcedAt)) {
-            forcedAt = Double.NaN; deltas.clear();
+            forcedAt = Double.NaN; postShotRequestedAt = Double.NaN; deltas.clear();
             status = "Manual B: direct Limelight X/Y and chassis heading";
             return visualNow;
         }
         if (firing) {
             deltas.clear();
-            if (!feedingShot) {
-                status = "RT held: idle calibration paused";
-            } else if (lastSuccess >= shotFeedingSince) {
-                status = "RT firing: Limelight calibration applied";
-            } else if (frame.captureNanos / 1e9 >= shotFeedingSince) {
-                status = "RT firing: direct Limelight X/Y and chassis heading";
-                return visualNow;
-            } else {
-                status = "RT firing: waiting for a frame captured during feeding";
-            }
+            status = feedingShot ? "RT firing: vision calibration paused" : "RT held: idle calibration paused";
             return null;
+        }
+        if (Double.isFinite(postShotRequestedAt)) {
+            postShotRequestedAt = Double.NaN; deltas.clear();
+            status = "Post-shot: direct Limelight X/Y and chassis heading";
+            return visualNow;
         }
         if (!slow || frame.captureNanos / 1e9 < slowSince) {
             deltas.clear(); status = "Waiting for a frame captured at low speed"; return null;

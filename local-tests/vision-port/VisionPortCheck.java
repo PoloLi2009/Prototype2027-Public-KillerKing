@@ -100,22 +100,33 @@ public final class VisionPortCheck {
         for(int i=0;i<7;i++)check(c.update(.1+i*.03,od,pose(90+i*2,72,0),frame(.09+i*.03,0,0,0),0,0,false,false,true)==null,"inconsistent three-frame correction rejected");
 
         c = new VisionCalibration();
-        check(c.update(5, od, visual, frame(4.99, 0, 0, 0), 20, 15, true, true, true) == null,
-                "shot correction rejects a frame exposed before feeding");
-        check(c.update(5.01, od, null, null, 20, 15, true, true, true) == null,
-                "shot can continue feeding while waiting for valid vision");
-        check(c.update(5.04, od, visual, frame(5.02, 0, 0, 0), 20, 15, true, true, true) == visual,
-                "first usable frame during feeding corrects full pose even while moving");
-        c.markApplied(5.04, 5.02);
-        check(c.update(5.07, od, visual, frame(5.06, 0, 0, 0), 0, 0, true, true, true) == null,
-                "a held trigger allows only one automatic shot rewrite");
-        c.update(5.10, od, null, null, 0, 0, false, false, true);
-        c.update(5.20, od, null, null, 0, 0, true, true, true);
-        check(c.update(5.24, od, visual, frame(5.22, 0, 0, 0), 0, 0, true, true, true) != null,
-                "a new volley can correct even within the idle cooldown");
-        c.update(5.25, od, null, null, 0, 0, false, false, true);
-        check(c.update(5.27, od, visual, frame(5.26, 0, 0, 0), 20, 15, false, false, true) == null,
-                "releasing the trigger cancels unfulfilled shot correction");
+        check(c.update(5, od, visual, frame(4.99, 0, 0, 0), 20, 15, true, false, true) == null,
+                "RT pre-open does not calibrate");
+        check(c.update(5.01, od, visual, frame(5.00, 0, 0, 0), 20, 15, false, false, true) == null,
+                "releasing RT before actual feeding does not trigger post-shot calibration");
+        check(c.update(5.10, od, visual, frame(5.09, 0, 0, 0), 20, 15, true, true, true) == null,
+                "active shot feeding does not rewrite during shooting");
+        check(c.update(5.12, od, visual, frame(5.11, 0, 0, 0), 20, 15, false, false, true) == visual,
+                "releasing RT after feeding immediately corrects full pose even while moving");
+        c.markApplied(5.12, 5.11);
+        check(c.update(5.15, od, visual, frame(5.14, 0, 0, 0), 20, 15, false, false, true) == null,
+                "each shot end allows only one automatic post-shot rewrite");
+        c.update(5.20, od, null, null, 20, 15, true, true, true);
+        check(c.update(5.22, od, null, null, 20, 15, false, false, true) == null,
+                "post-shot waits when no frame is ready at release");
+        check(c.update(5.25, od, visual, frame(5.24, 0, 0, 0), 20, 15, false, false, true) == visual,
+                "a new volley can post-shot correct even within the idle cooldown");
+        c.markApplied(5.25, 5.24);
+        c.update(5.30, od, null, null, 20, 15, true, true, true);
+        c.update(5.32, od, null, null, 20, 15, false, false, true);
+        c.update(6.40, od, null, null, 20, 15, false, false, true);
+        check(c.update(6.42, od, visual, frame(6.41, 0, 0, 0), 20, 15, false, false, true) == null,
+                "post-shot calibration times out after 1s without a usable frame");
+        c.update(7.00, od, null, null, 20, 15, true, true, true);
+        c.update(7.02, od, null, null, 20, 15, false, false, true);
+        c.update(7.05, od, null, null, 20, 15, true, false, true);
+        check(c.update(7.07, od, visual, frame(7.06, 0, 0, 0), 20, 15, false, false, true) == null,
+                "starting a new RT press cancels an unfulfilled post-shot calibration");
 
         // Exercise each independent source threshold, including exact boundaries.
         Pose2D center=pose(72,72,0);
@@ -210,23 +221,31 @@ public final class VisionPortCheck {
         command.execute();
         check(pinpoint.getRewriteCount()==0,"no invalid camera rewrite");
         Map<String,String>d=data(packets.get(packets.size()-1));
-        // Allow a new exposure after the feeding edge with zero synthetic camera latency.
+        // During feeding, even a valid frame does not rewrite Pinpoint.
         result.valid=true;
         result.latency=0;
         result.timestamp=5;
         v.periodic();
         command.execute();
-        check(pinpoint.getRewriteCount()==1 && callbacks[0]==1, "RT feeding rewrites Pinpoint once and flashes blue");
+        check(pinpoint.getRewriteCount()==0 && callbacks[0]==0, "no automatic rewrite while actively feeding shot");
+        // Releasing RT ends the shot and immediately rewrites Pinpoint once using the latest usable frame.
+        gp.right_trigger=0;
+        runtime=.3;
+        feed.execute();
+        check(!feed.isFeedingShot(), "releasing RT clears shot feeding status");
+        v.periodic();
+        command.execute();
+        check(pinpoint.getRewriteCount()==1 && callbacks[0]==1, "ending RT feeding immediately rewrites Pinpoint once and flashes blue");
         close(x(pinpoint.getPose()),84,"real device mapped X");
         close(y(pinpoint.getPose()),42,"real device mapped Y");
         close(heading(pinpoint.getPose()),0,"real device chassis heading");
         result.timestamp=6;
         v.periodic();
         command.execute();
-        check(pinpoint.getRewriteCount()==1,"later frames cannot repeat the shot rewrite");
-        runtime=.3;
+        check(pinpoint.getRewriteCount()==1,"later frames cannot repeat the post-shot rewrite");
+        gp.right_trigger=1;
+        runtime=.4;
         feed.execute();
-        close(intake.getFeedPower(),.75,"calibration does not pause shooting");
         command.forceVisionAlignment();
         command.execute();
         check(pinpoint.getRewriteCount()==2 && callbacks[0]==2, "manual B still works during shooting");
@@ -235,9 +254,8 @@ public final class VisionPortCheck {
         command.forceVisionAlignment();
         command.execute();
         gp.right_trigger=0;
-        runtime=.4;
+        runtime=.5;
         feed.execute();
-        check(!feed.isFeedingShot(), "releasing RT clears shot feeding status");
         result.valid=true;
         result.timestamp=7;
         v.periodic();
