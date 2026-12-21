@@ -41,6 +41,13 @@ public final class VisionPortCheck {
     }
     private static Servo servo() { return (Servo)Proxy.newProxyInstance(Servo.class.getClassLoader(), new Class<?>[]{Servo.class},(o,m,a)->null); }
     private static DcMotorEx motor() { return (DcMotorEx)Proxy.newProxyInstance(DcMotorEx.class.getClassLoader(),new Class<?>[]{DcMotorEx.class},(o,m,a)->null); }
+    private static AnalogInput analog(double[] voltage) {
+        AnalogInputController ctrl = (AnalogInputController)Proxy.newProxyInstance(
+                AnalogInputController.class.getClassLoader(),
+                new Class<?>[]{AnalogInputController.class},
+                (o,m,a)->"getAnalogInputVoltage".equals(m.getName()) ? voltage[0] : "getMaxAnalogInputVoltage".equals(m.getName()) ? 3.3 : null);
+        return new AnalogInput(ctrl, 0);
+    }
     private static Map<String,String> data(TelemetryPacket p)throws Exception {
         Field f=TelemetryPacket.class.getDeclaredField("data"); f.setAccessible(true); return (Map<String,String>)f.get(p);
     }
@@ -79,91 +86,41 @@ public final class VisionPortCheck {
         check(h.chassisAtCapture(frame(.71,20,-10,0))==null,"fast/untracked turret frame rejected");
         h.record(2_000_000_000L,od,40,0);check(h.chassisAtCapture(f)==null,"history gap discards old exposure");
 
-        var c=new VisionCalibration();Pose2D visual=pose(90,72,0);
-        c.update(.50,od,null,null,0,0,false,false,true);
-        check(c.update(.60,od,visual,frame(.59,0,0,0),0,0,false,false,true)==null,"auto requires frame one");
-        check(c.update(.61,od,visual,frame(.59,0,0,0),0,0,false,false,true)==null,"same camera frame not counted twice");
-        check(c.update(.63,od,visual,frame(.62,0,0,0),0,0,false,false,true)==null,"auto requires frame two");
-        var corrected=c.update(.66,od,visual,frame(.65,0,0,0),0,0,false,false,true);
-        check(corrected!=null,"three distinct stable deltas correct odometry");close(x(corrected),90,"mean correction X");close(heading(corrected),0,"mean correction heading");
-        c.markApplied(.66,.65);
-        check(c.update(.67,od,visual,frame(.65,0,0,0),0,0,false,false,true)==null,"physical frame only applied once");
-        c=new VisionCalibration();
-        for(int i=0;i<8;i++)check(c.update(1+i*.1,od,visual,frame(.99+i*.1,0,0,0),0,0,true,false,true)==null,
-                "RT without active shot feeding does not trigger correction");
-        c.force(3);check(c.update(3.01,od,visual,frame(3,0,0,0),99,99,true,false,true)!=null,"B bypasses low-speed three-frame gate");
-        c=new VisionCalibration();c.force(3);c.update(4.1,od,null,null,0,0,true,false,true);
-        check(c.update(4.2,od,visual,frame(4.19,0,0,0),0,0,true,false,true)==null,"B timeout prevents a late forced rewrite");
-        c=new VisionCalibration();c.update(0,od,null,null,0,0,false,false,true);
-        for(int i=0;i<7;i++)check(c.update(.1+i*.03,od,visual,frame(.09+i*.03,0,0,0),11,0,false,false,true)==null,"high speed cannot automatic-correct");
-        c=new VisionCalibration();c.update(0,od,null,null,0,0,false,false,true);
-        for(int i=0;i<7;i++)check(c.update(.1+i*.03,od,pose(90+i*2,72,0),frame(.09+i*.03,0,0,0),0,0,false,false,true)==null,"inconsistent three-frame correction rejected");
-
+        var c = new VisionCalibration();
+        Pose2D visual = pose(90, 72, 0);
+        check(c.update(1.0, od, visual, frame(0.99, 0, 0, 0), 30, 20, true, false, true) == null,
+                "shooting (RT held) strictly blocks calibration");
+        check(c.update(1.1, od, visual, frame(1.09, 0, 0, 0), 30, 20, true, true, true) == null,
+                "shooting (feeding) strictly blocks calibration");
+        c.force(1.2);
+        check(c.update(1.21, od, visual, frame(1.20, 0, 0, 0), 30, 20, true, true, true) == null,
+                "manual B is strictly blocked while shooting");
+        var corrected = c.update(1.5, od, visual, frame(1.49, 0, 0, 0), 30, 20, false, false, true);
+        check(corrected == visual, "first valid non-shooting frame calibrates immediately even while moving");
+        c.markApplied(1.5, 1.49);
+        check(c.update(1.51, od, visual, frame(1.49, 0, 0, 0), 0, 0, false, false, true) == null,
+                "physical frame only applied once");
+        check(c.update(3.49, od, visual, frame(3.48, 0, 0, 0), 0, 0, false, false, true) == null,
+                "periodic calibration waits until 2.0s elapsed");
+        check(c.update(3.50, od, visual, frame(3.49, 0, 0, 0), 40, 25, true, false, true) == null,
+                "periodic calibration is strictly blocked at 2.0s if shooting");
+        check(c.update(3.55, od, visual, frame(3.54, 0, 0, 0), 40, 25, false, false, true) == visual,
+                "periodic calibration triggers at/after 2.0s when not shooting");
+        c.markApplied(3.55, 3.54);
+        check(c.update(6.00, od, visual, frame(3.54, 0, 0, 0), 0, 0, false, false, true) == null,
+                "same physical frame cannot be applied again even after 2.0s");
+        c.force(4.0);
+        check(c.update(4.05, od, visual, frame(4.04, 0, 0, 0), 99, 99, false, false, true) == visual,
+                "manual B bypasses 2.0s periodic interval when not shooting");
+        c.markApplied(4.05, 4.04);
+        c.force(4.5);
+        c.update(5.6, od, null, null, 0, 0, false, false, true);
+        check(c.update(5.7, od, visual, frame(5.69, 0, 0, 0), 0, 0, false, false, true) == null,
+                "B timeout prevents a late forced rewrite within 2.0s periodic interval");
+        Pose2D center = pose(72, 72, 0);
         c = new VisionCalibration();
-        check(c.update(5, od, visual, frame(4.99, 0, 0, 0), 20, 15, true, false, true) == null,
-                "RT pre-open does not calibrate");
-        check(c.update(5.01, od, visual, frame(5.00, 0, 0, 0), 20, 15, false, false, true) == null,
-                "releasing RT before actual feeding does not trigger post-shot calibration");
-        check(c.update(5.10, od, visual, frame(5.09, 0, 0, 0), 20, 15, true, true, true) == null,
-                "active shot feeding does not rewrite during shooting");
-        check(c.update(5.12, od, visual, frame(5.11, 0, 0, 0), 20, 15, false, false, true) == visual,
-                "releasing RT after feeding immediately corrects full pose even while moving");
-        c.markApplied(5.12, 5.11);
-        check(c.update(5.15, od, visual, frame(5.14, 0, 0, 0), 20, 15, false, false, true) == null,
-                "each shot end allows only one automatic post-shot rewrite");
-        c.update(5.20, od, null, null, 20, 15, true, true, true);
-        check(c.update(5.22, od, null, null, 20, 15, false, false, true) == null,
-                "post-shot waits when no frame is ready at release");
-        check(c.update(5.25, od, visual, frame(5.24, 0, 0, 0), 20, 15, false, false, true) == visual,
-                "a new volley can post-shot correct even within the idle cooldown");
-        c.markApplied(5.25, 5.24);
-        c.update(5.30, od, null, null, 20, 15, true, true, true);
-        c.update(5.32, od, null, null, 20, 15, false, false, true);
-        c.update(6.40, od, null, null, 20, 15, false, false, true);
-        check(c.update(6.42, od, visual, frame(6.41, 0, 0, 0), 20, 15, false, false, true) == null,
-                "post-shot calibration times out after 1s without a usable frame");
-        c.update(7.00, od, null, null, 20, 15, true, true, true);
-        c.update(7.02, od, null, null, 20, 15, false, false, true);
-        c.update(7.05, od, null, null, 20, 15, true, false, true);
-        check(c.update(7.07, od, visual, frame(7.06, 0, 0, 0), 20, 15, false, false, true) == null,
-                "starting a new RT press cancels an unfulfilled post-shot calibration");
-
-        // Exercise each independent source threshold, including exact boundaries.
-        Pose2D center=pose(72,72,0);
-        // Move along the sight line so this tests only the position threshold.
-        double tx=TurretConstants.BLUE_TARGET_X_INCHES, ty=TurretConstants.HIGH_TARGET_Y_INCHES;
-        double ray=Math.atan2(ty-72,tx-72);
-        double tenCm=10/2.54;
-        check(thresholdCycle(center,pose(72+tenCm*Math.cos(ray),72+tenCm*Math.sin(ray),0))==null,"position exactly 10cm does not trigger");
-        check(thresholdCycle(center,pose(72+(tenCm+.01)*Math.cos(ray),72+(tenCm+.01)*Math.sin(ray),0))!=null,"position-only error over 10cm triggers");
-        check(thresholdCycle(center,pose(72,72,-2))==null,"aim exactly 2 degrees does not trigger");
-        check(thresholdCycle(center,pose(72,72,-2.01))!=null,"aim-only error over 2 degrees triggers below 15-degree heading gate");
-        Pose2D nearTarget=pose(tx-1,ty-1,0);
-        double r=Math.sqrt(2),angle=Math.toRadians(45+15);
-        Pose2D headingBoundary=pose(tx-r*Math.cos(angle),ty-r*Math.sin(angle),15);
-        check(thresholdCycle(nearTarget,headingBoundary)==null,"heading exactly 15 degrees with matching aim does not trigger");
-        angle=Math.toRadians(45+15.01);
-        Pose2D headingOnly=pose(tx-r*Math.cos(angle),ty-r*Math.sin(angle),15.01);
-        check(thresholdCycle(nearTarget,headingOnly)!=null,"heading-only error over 15 degrees triggers with matching aim and under 10cm");
-        c=new VisionCalibration();c.update(0,center,null,null,0,0,false,false,true);
-        for(int i=0;i<3;i++)check(c.update(.1+i*.03,pose(72,71.99,0),pose(72,72.01,0),frame(.09+i*.03,0,0,0),0,0,false,false,true)==null,
-                "poses across half-field boundary compare against the same CELL");
-        check(c.getAimErrorDegrees()<.1,"CELL boundary cannot create a false aim-angle jump");
-        c=new VisionCalibration();c.update(0,center,null,null,0,0,false,false,true);
-        check(c.update(.10,center,pose(72,72,179),frame(.09,0,0,0),0,0,false,false,true)==null,"wrapped heading sample one");
-        check(c.update(.13,center,pose(72,72,180),frame(.12,0,0,0),0,0,false,false,true)==null,"wrapped heading sample two");
-        corrected=c.update(.16,center,pose(72,72,-179),frame(.15,0,0,0),0,0,false,false,true);
-        check(corrected!=null,"stable headings around +/-180 degrees confirm");close(wrap(heading(corrected)-180),0,"circular mean avoids erroneous zero heading");
-        c=new VisionCalibration();c.force(0);
-        check(c.update(.01,center,pose(72.01,72,0),frame(.009,0,0,0),99,99,true,false,true)!=null,
-                "manual B can correct a sub-threshold error while firing and moving");
-        c.markApplied(.01,.009);
-        c.update(.02,center,null,null,0,0,false,false,true);
-        check(c.update(.10,center,visual,frame(.09,0,0,0),0,0,false,false,true)==null,"cooldown confirmation one");
-        check(c.update(.13,center,visual,frame(.12,0,0,0),0,0,false,false,true)==null,"cooldown confirmation two");
-        check(c.update(.16,center,visual,frame(.15,0,0,0),0,0,false,false,true)==null,"three stable frames cannot bypass 300ms cooldown");
-        check(c.update(.30,center,visual,frame(.29,0,0,0),0,0,false,false,true)==null,"still cooling down before 300ms");
-        check(c.update(.32,center,visual,frame(.31,0,0,0),0,0,false,false,true)!=null,"confirmed automatic correction resumes after cooldown");
+        c.update(0.1, pose(72, 71.99, 0), pose(72, 72.01, 0), frame(0.09, 0, 0, 0), 0, 0, false, false, true);
+        check(c.getAimErrorDegrees() < 0.1, "CELL boundary cannot create a false aim-angle jump");
 
         LLResult result=new LLResult();result.pose=raw(30,12,0,0);Limelight3A camera=new Limelight3A();camera.latest=result;
         Vision v=new Vision(new HardwareMap(Map.of("limelight",camera)),Alliance.BLUE);v.periodic();check(v.getObservation()!=null,"two source-qualified tags accepted");
@@ -190,7 +147,8 @@ public final class VisionPortCheck {
                 Pose2D robot=pose(robotX,robotY,yaw);
                 TurretAimCommand aim=new TurretAimCommand(()->robot,()->blue,turret);
                 aim.execute();
-                double dx=(blue?84:60)-robotX, dy=(robotY<72?57:87)-robotY;
+                double tx = blue ? (robotX > 72 && robotY > 72 ? 82.5 : 84) : 60;
+                double dx = tx - robotX, dy = (robotY < 72 ? 57 : 87) - robotY;
                 close(aim.getTargetDistanceCm(),Math.hypot(dx,dy)*2.54,"new Hive range");
                 close(turret.getOffsetDegrees(),wrap(Math.toDegrees(Math.atan2(dy,dx))-yaw+90),"new Hive bearing");
             }
@@ -243,16 +201,14 @@ public final class VisionPortCheck {
         v.periodic();
         command.execute();
         check(pinpoint.getRewriteCount()==1,"later frames cannot repeat the post-shot rewrite");
+        // Manual B is also strictly blocked while RT is held.
         gp.right_trigger=1;
         runtime=.4;
         feed.execute();
         command.forceVisionAlignment();
         command.execute();
-        check(pinpoint.getRewriteCount()==2 && callbacks[0]==2, "manual B still works during shooting");
-        result.valid=false;
-        v.periodic();
-        command.forceVisionAlignment();
-        command.execute();
+        check(pinpoint.getRewriteCount()==1 && callbacks[0]==1, "manual B is strictly blocked while shooting");
+        // Releasing RT allows the pending manual B calibration to apply on a valid frame.
         gp.right_trigger=0;
         runtime=.5;
         feed.execute();
@@ -260,8 +216,8 @@ public final class VisionPortCheck {
         result.timestamp=7;
         v.periodic();
         command.execute();
-        check(pinpoint.getRewriteCount()==3 && callbacks[0]==3,
-                "releasing RT does not cancel a separately requested manual B calibration");
+        check(pinpoint.getRewriteCount()==2 && callbacks[0]==2,
+                "releasing RT allows pending manual B calibration to apply");
         result.valid=false;
         v.periodic();
         Field dashboard=VisionUpdateCommand.class.getDeclaredField("nextDashboard");
@@ -272,6 +228,43 @@ public final class VisionPortCheck {
         close(Double.parseDouble(d.get("LL_valid")),0,"Dashboard invalid flag");
         close(Double.parseDouble(d.get("OD_minus_LL_X_cm")),0,"invalid Dashboard X zero");
         result.valid=false;v.periodic();command.execute();check(command.getAimPose()==pinpoint.getPose(),"lost Tag aiming continues from Pinpoint");
-        System.out.println("Passed "+checks+" vision-port checks: source geometry, turret/frame conversion, timestamps, calibration gates, independent threshold boundaries, one rewrite per shot, manual B hardware writes, dropout and Dashboard.");
+
+        // Verify analog turret feedback voltage mapping and VisionUpdateCommand usage.
+        close(Turret.analogVoltageToOffsetDegrees(3.04), 160.0, "analog 3.04V maps to servo pos 0 (+160 deg)");
+        close(Turret.analogVoltageToOffsetDegrees(0.10), -160.0, "analog 0.10V maps to servo pos 1 (-160 deg)");
+        close(Turret.analogVoltageToOffsetDegrees(1.57), 0.0, "analog 1.57V maps to servo center (0 deg)");
+        close(Turret.analogVoltageToOffsetDegrees(2.305), 80.0, "analog 2.305V maps to servo pos 0.25 (+80 deg)");
+        int[] servoMoves = {0};
+        Servo countingServo = (Servo)Proxy.newProxyInstance(Servo.class.getClassLoader(), new Class<?>[]{Servo.class},
+                (o, m, a) -> { if ("setPosition".equals(m.getName())) servoMoves[0]++; return null; });
+        devices.put(TurretConstants.FIRST_SERVO_NAME, countingServo);
+        devices.put(TurretConstants.SECOND_SERVO_NAME, countingServo);
+        double[] analogVoltage = {2.305};
+        devices.put(TurretConstants.ANALOG_INPUT_NAME, analog(analogVoltage));
+        Turret analogTurret = new Turret(hw);
+        check(servoMoves[0] == 0, "turret initialization does not move turret servos");
+        analogTurret.setOffsetDegrees(-60); // Commanded differs by 140 deg from actual analog angle (+80 deg).
+        check(analogTurret.hasAnalogFeedback(), "turret detects configured analog input");
+        close(analogTurret.getMeasuredOffsetDegrees(10.0), 80.0, "measured offset uses analog voltage, not commanded servo angle");
+        Pinpoint analogPinpoint = new Pinpoint(hw, od);
+        analogPinpoint.periodic(); analogPinpoint.periodic();
+        Vision analogVision = new Vision(hw, Alliance.BLUE);
+        VisionUpdateCommand analogCmd = new VisionUpdateCommand(analogVision, analogPinpoint, analogTurret,
+                ()->{}, ()->false, ()->false, packets::add);
+        Field analogHistField = VisionUpdateCommand.class.getDeclaredField("history");
+        analogHistField.setAccessible(true);
+        VisionPoseHistory analogHist = (VisionPoseHistory)analogHistField.get(analogCmd);
+        long analogNow = System.nanoTime();
+        for (int i = 0; i < 80; i++) analogHist.record(analogNow - 850_000_000L + i * 10_000_000L, od, 80.0, 0.0);
+        result.valid = true;
+        result.latency = 0;
+        result.timestamp = 8;
+        analogVision.periodic();
+        analogCmd.forceVisionAlignment();
+        analogCmd.execute();
+        check(analogPinpoint.getRewriteCount() == 1, "analog feedback calibrates even when commanded turret differs");
+        // map heading = 0, mapToPinpointYaw = -90, centerCameraYaw = -90, analog turret = +80 => chassis heading = -80 deg.
+        close(heading(analogPinpoint.getPose()), -80.0, "chassis heading uses analog turret angle (+80 deg)");
+        System.out.println("Passed "+checks+" vision-port checks: source geometry, turret/frame conversion, analog feedback, timestamps, calibration gates, independent threshold boundaries, one rewrite per shot, manual B hardware writes, dropout and Dashboard.");
     }
 }

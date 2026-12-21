@@ -7,6 +7,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.subsystems.pinpoint.Pinpoint;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
+import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Vision;
 import org.firstinspires.ftc.teamcode.subsystems.vision.VisionConstants;
 import org.firstinspires.ftc.teamcode.subsystems.vision.VisionCalibration;
@@ -45,9 +46,11 @@ public final class VisionUpdateCommand extends CommandBase {
     @Override public void execute() {
         long nowNanos = System.nanoTime();
         double now = nowNanos / 1e9;
-        turretOffset = turret.getEstimatedOffsetDegrees(now);
+        turretOffset = turret.getMeasuredOffsetDegrees(now);
+        double turretError = turret.hasAnalogFeedback() && Double.isFinite(turret.getLastAnalogVoltage())
+                ? 0.0 : Math.abs(turret.getOffsetDegrees() - turretOffset);
         Pose2D before = pinpoint.getPose();
-        history.record(nowNanos, before, turretOffset, Math.abs(turret.getOffsetDegrees() - turretOffset));
+        history.record(nowNanos, before, turretOffset, turretError);
         observation = vision.getObservation();
         if (observation != null && nowNanos - observation.captureNanos > VisionConstants.maxResultAgeMs * 1_000_000L) observation = null;
         cameraChassisPose = observation == null ? null : history.chassisAtCapture(observation);
@@ -84,11 +87,15 @@ public final class VisionUpdateCommand extends CommandBase {
         telemetry.addData("视觉校准", calibration.getStatus());
         telemetry.addData("自动校准差值 cm / 航向 / 瞄准", "%.1f cm / %+.1f° / %.1f°",
                 calibration.getPositionErrorCm(), calibration.getHeadingErrorDegrees(), calibration.getAimErrorDegrees());
-        telemetry.addData("自动校准阈值", "> %.0f cm 或航向 > %.0f° 或瞄准 > %.0f°；%d 稳定帧",
-                VisionConstants.positionDriftCm, VisionConstants.headingDriftDegrees,
-                VisionConstants.aimDriftDegrees, VisionConstants.calibrationFrames);
+        telemetry.addData("自动校准周期", "每 %.1f s（射球期间严格禁用）", VisionConstants.calibrationIntervalSeconds);
         telemetry.addData("Pinpoint 视觉改写次数", pinpoint.getRewriteCount());
-        telemetry.addData("曝光时云台补偿", "估算当前 %+.1f°；中位朝车右", turretOffset);
+        if (turret.hasAnalogFeedback() && Double.isFinite(turret.getLastAnalogVoltage())) {
+            telemetry.addData("曝光时云台补偿", "Analog 实测 %+.1f° (%.3f V)；中位朝车右",
+                    turretOffset, turret.getLastAnalogVoltage());
+        } else {
+            telemetry.addData("曝光时云台补偿", "Analog 未配置(%s)，估算 %+.1f°；中位朝车右",
+                    TurretConstants.ANALOG_INPUT_NAME, turretOffset);
+        }
         if (cameraChassisPose != null) {
             telemetry.addData("Limelight 车身 X/Y/Heading", "%.1f / %.1f in / %.1f°",
                     x(cameraChassisPose), y(cameraChassisPose), heading(cameraChassisPose));

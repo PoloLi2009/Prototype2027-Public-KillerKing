@@ -31,10 +31,10 @@ public final class ShooterDashboardConstants {
     // 2026-12-17: target is steady but both speed traces fluctuate 25-50 RPM at idle.
     // P 0.004 improved the reported behavior but output still moves between 0.6x and 0.7x.
     // Try P 0.002 to halve sensitivity again; steady error and loaded recovery need robot checks.
-    public static double P = 0.002;
+    public static double P = 0.004;
     public static double I = 0.0;
     public static double D = 0.0;
-    public static double F = 0.00015;
+    public static double F = 0.0001715;
 
     /** Target of the Shooter Dashboard Tuning OpMode only; the other OpModes set their own. */
     public static double TARGET_RPM = ShooterConstants.INITIAL_RPM;

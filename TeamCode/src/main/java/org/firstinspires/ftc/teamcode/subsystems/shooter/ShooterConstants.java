@@ -58,16 +58,22 @@ public final class ShooterConstants {
     public static final double VOLLEY_GAP_SECONDS = 0.8;
     public static final int SHOTS_SHOWN = 6;
 
-    // Flywheel target fitted to the 2026-12-18 shooting data, with distance in cm.
-    // The smooth V-shaped curve bottoms out near 101.35 cm at 3349 RPM.
+    // Flywheel target fitted to the 2026-12-18 shooting data (shifted -100 RPM), with distance in cm.
+    // The smooth V-shaped curve bottoms out near 101.35 cm at 3249 RPM.
     // Hold the endpoint RPM outside the measured interval.
     static final double DISTANCE_RPM_MIN_CM = 86.7;
     static final double DISTANCE_RPM_MAX_CM = 178.4;
     static final double DISTANCE_RPM_CENTER_CM = 98.89973;
     static final double DISTANCE_RPM_ROUNDING_CM = 5.0;
-    static final double DISTANCE_RPM_OFFSET = 3316.79839;
+    static final double DISTANCE_RPM_OFFSET = 3216.79839;
     static final double DISTANCE_RPM_LINEAR_COEFFICIENT = -3.15438;
     static final double DISTANCE_RPM_HYPOT_COEFFICIENT = 7.17709;
+    static final double FAR_X_THRESHOLD_INCHES = 24.0;
+    static final double FAR_X_HYSTERESIS_INCHES = 5.0;
+    static final double FAR_X_RPM_BOOST = 100.0;
+    static final double FIXED_Y_MIN_INCHES = 48.0;
+    static final double FIXED_Y_MAX_INCHES = 96.0;
+    static final double FIXED_Y_ZONE_RPM = 3200.0;
 
     public enum Gain {
         P(0.00010),

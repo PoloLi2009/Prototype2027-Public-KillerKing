@@ -15,7 +15,7 @@ public final class VisionConstants {
 
     // Source Vision's STABLE_ODOMETRY policy, independent of the firing command.
     public static final int calibrationFrames = 3;
-    public static final double calibrationIntervalSeconds = 0.30;
+    public static final double calibrationIntervalSeconds = 2.0;
     public static final double maxCalibrationSpeedCmPerSecond = 10;
     public static final double maxCalibrationTurnDegreesPerSecond = 5;
     public static final double positionDriftCm = 10, headingDriftDegrees = 15, aimDriftDegrees = 2;

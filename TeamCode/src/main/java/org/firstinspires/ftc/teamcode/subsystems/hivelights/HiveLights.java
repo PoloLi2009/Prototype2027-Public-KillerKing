@@ -21,10 +21,12 @@ public final class HiveLights extends SubsystemBase {
     }
 
     /**
-     * Red (steady) while the turret target is in its dead zone; otherwise green inside the shooting
-     * distance range and red outside it.
+     * Red (steady) while the turret target is in its dead zone or outside the shooting distance
+     * range; green inside the shooting range when the turret is on target; yellow inside the
+     * shooting range while the turret is not yet on target.
      */
-    public void showDistance(Pose2d rawOdometry, boolean blueAlliance, boolean turretDeadZone) {
+    public void showDistance(Pose2d rawOdometry, boolean blueAlliance, boolean turretDeadZone,
+                             boolean turretOnTarget) {
         if (showAlignmentFlash()) return;
         if (turretDeadZone) {
             setBoth(HiveLightsConstants.RED_POSITION);
@@ -42,7 +44,11 @@ public final class HiveLights extends SubsystemBase {
         }
         boolean inRange = distanceCm >= HiveLightsConstants.MIN_GREEN_DISTANCE_CM
                 && distanceCm <= HiveLightsConstants.MAX_GREEN_DISTANCE_CM;
-        setBoth(inRange ? HiveLightsConstants.GREEN_POSITION : HiveLightsConstants.RED_POSITION);
+        if (!inRange) {
+            setBoth(HiveLightsConstants.RED_POSITION);
+        } else {
+            setBoth(turretOnTarget ? HiveLightsConstants.GREEN_POSITION : HiveLightsConstants.YELLOW_POSITION);
+        }
     }
 
     /** Two short orange pulses followed by a longer gap, starting on the lock press. */

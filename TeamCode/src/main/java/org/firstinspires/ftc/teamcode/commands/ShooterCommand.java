@@ -10,11 +10,25 @@ public final class ShooterCommand extends CommandBase {
     private final Shooter shooter;
     private final DoubleSupplier runtime;
     private final DoubleSupplier hiveDistanceCm;
+    private final DoubleSupplier targetDeltaXInches;
+    private final DoubleSupplier robotYInches;
 
     public ShooterCommand(Shooter shooter, DoubleSupplier runtime, DoubleSupplier hiveDistanceCm) {
+        this(shooter, runtime, hiveDistanceCm, () -> Double.NaN, () -> Double.NaN);
+    }
+
+    public ShooterCommand(Shooter shooter, DoubleSupplier runtime, DoubleSupplier hiveDistanceCm,
+                          DoubleSupplier targetDeltaXInches) {
+        this(shooter, runtime, hiveDistanceCm, targetDeltaXInches, () -> Double.NaN);
+    }
+
+    public ShooterCommand(Shooter shooter, DoubleSupplier runtime, DoubleSupplier hiveDistanceCm,
+                          DoubleSupplier targetDeltaXInches, DoubleSupplier robotYInches) {
         this.shooter = shooter;
         this.runtime = runtime;
         this.hiveDistanceCm = hiveDistanceCm;
+        this.targetDeltaXInches = targetDeltaXInches;
+        this.robotYInches = robotYInches;
         addRequirements(shooter);
     }
 
@@ -25,7 +39,8 @@ public final class ShooterCommand extends CommandBase {
 
     @Override
     public void execute() {
-        shooter.updateControl(runtime.getAsDouble(), hiveDistanceCm.getAsDouble());
+        shooter.updateControl(runtime.getAsDouble(), hiveDistanceCm.getAsDouble(),
+                targetDeltaXInches.getAsDouble(), robotYInches.getAsDouble());
     }
 
     @Override

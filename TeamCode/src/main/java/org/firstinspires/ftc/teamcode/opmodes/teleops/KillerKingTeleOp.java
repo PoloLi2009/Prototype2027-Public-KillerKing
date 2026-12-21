@@ -38,7 +38,8 @@ import org.firstinspires.ftc.teamcode.subsystems.vision.VisionConstants;
 import java.util.function.BooleanSupplier;
 
 public abstract class KillerKingTeleOp extends CommandOpMode {
-    private static final double MATCH_FIRE_FEED_POWER = 0.65;
+    private static final double MATCH_FIRE_FEED_POWER = 0.8;
+    private static final double MATCH_FAR_X_FIRE_FEED_POWER = 0.6;
 
     private final Alliance alliance;
     private final boolean tuneShooter;
@@ -104,12 +105,15 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
                 hiveLights.showShotLock(getRuntime() - shotLockStartedAt);
             } else {
                 hiveLights.showDistance(pinpoint.getRawOdometry(), alliance == Alliance.BLUE,
-                        turretAimCommand != null && turretAimCommand.isInDeadZone());
+                        turretAimCommand != null && turretAimCommand.isInDeadZone(),
+                        turretAimCommand != null && turretAimCommand.isTurretOnTarget());
             }
         }, hiveLights));
         Turret turret = new Turret(hardwareMap);
         feedCommand = new FeedCommand(intake, gate, gamepad1, this::getRuntime,
-                this::isShotLocked, tuneShooter ? IntakeConstants.FIRE_FEED_MOTOR_POWER : MATCH_FIRE_FEED_POWER);
+                this::isShotLocked,
+                () -> tuneShooter ? IntakeConstants.FIRE_FEED_MOTOR_POWER
+                        : (shooter.isFarXBoostActive() ? MATCH_FAR_X_FIRE_FEED_POWER : MATCH_FIRE_FEED_POWER));
         intake.setDefaultCommand(feedCommand);
         vision = new Vision(hardwareMap, alliance);
         visionUpdateCommand = new VisionUpdateCommand(vision, pinpoint, turret,
@@ -121,7 +125,9 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         drive.setDefaultCommand(new DriveCommand(drive, gamepad1));
         turretAimCommand = new TurretAimCommand(visionUpdateCommand::getAimPose, vision::isBlueAlliance, turret);
         turret.setDefaultCommand(turretAimCommand);
-        shooter.setDefaultCommand(new ShooterCommand(shooter, this::getRuntime, turretAimCommand::getTargetDistanceCm));
+        shooter.setDefaultCommand(new ShooterCommand(shooter, this::getRuntime,
+                turretAimCommand::getTargetDistanceCm, turretAimCommand::getTargetDeltaXInches,
+                turretAimCommand::getRobotYInches));
 
         onPress(() -> gamepad1.dpad_left, () -> shooter.adjustRpm(-1));
         onPress(() -> gamepad1.dpad_right, () -> shooter.adjustRpm(1));

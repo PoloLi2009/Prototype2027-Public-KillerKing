@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.subsystems.turret;
 
 import com.arcrobotics.ftclib.command.SubsystemBase;
+import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.Range;
@@ -8,14 +9,67 @@ import com.qualcomm.robotcore.util.Range;
 public final class Turret extends SubsystemBase {
     private final Servo firstServo;
     private final Servo secondServo;
+    private final AnalogInput analogInput;
     private double offsetDegrees;
     private double estimatedOffsetDegrees;
     private double estimateTimeSeconds = Double.NaN;
+    private double lastAnalogVoltage = Double.NaN;
 
     public Turret(HardwareMap hardwareMap) {
         firstServo = hardwareMap.get(Servo.class, TurretConstants.FIRST_SERVO_NAME);
         secondServo = hardwareMap.get(Servo.class, TurretConstants.SECOND_SERVO_NAME);
-        setOffsetDegrees(0);
+        analogInput = hardwareMap.tryGet(AnalogInput.class, TurretConstants.ANALOG_INPUT_NAME);
+        if (analogInput != null) {
+            double voltage = analogInput.getVoltage();
+            lastAnalogVoltage = voltage;
+            double measured = analogVoltageToOffsetDegrees(voltage);
+            if (Double.isFinite(measured)) {
+                offsetDegrees = measured;
+                estimatedOffsetDegrees = measured;
+            }
+        }
+    }
+
+    public boolean hasAnalogFeedback() {
+        return analogInput != null;
+    }
+
+    public double getLastAnalogVoltage() {
+        return lastAnalogVoltage;
+    }
+
+    public boolean isAtTarget(double nowSeconds, double toleranceDegrees) {
+        double actual = hasAnalogFeedback() && Double.isFinite(lastAnalogVoltage)
+                ? analogVoltageToOffsetDegrees(lastAnalogVoltage)
+                : getMeasuredOffsetDegrees(nowSeconds);
+        return Double.isFinite(actual) && Math.abs(offsetDegrees - actual) <= toleranceDegrees;
+    }
+
+    public static double analogVoltageToOffsetDegrees(double voltage) {
+        if (!Double.isFinite(voltage)) {
+            return Double.NaN;
+        }
+        double position = Range.clip(
+                (voltage - TurretConstants.ANALOG_VOLTAGE_AT_POS_0)
+                        / (TurretConstants.ANALOG_VOLTAGE_AT_POS_1 - TurretConstants.ANALOG_VOLTAGE_AT_POS_0),
+                0.0, 1.0);
+        return (position - TurretConstants.CENTER_POSITION)
+                * TurretConstants.SERVO_TRAVEL_DEGREES / TurretConstants.SERVO_DIRECTION;
+    }
+
+    public double getMeasuredOffsetDegrees(double nowSeconds) {
+        if (analogInput == null) {
+            return getEstimatedOffsetDegrees(nowSeconds);
+        }
+        double voltage = analogInput.getVoltage();
+        lastAnalogVoltage = voltage;
+        double measured = analogVoltageToOffsetDegrees(voltage);
+        if (Double.isFinite(measured)) {
+            estimatedOffsetDegrees = measured;
+            estimateTimeSeconds = nowSeconds;
+            return measured;
+        }
+        return getEstimatedOffsetDegrees(nowSeconds);
     }
 
     public void setOffsetDegrees(double degrees) {

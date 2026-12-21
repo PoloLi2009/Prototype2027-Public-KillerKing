@@ -19,7 +19,10 @@ public final class TurretAimCommand extends CommandBase {
     private boolean enabled = true;
     private double targetX = TurretConstants.BLUE_TARGET_X_INCHES;
     private double targetY = TurretConstants.LOW_TARGET_Y_INCHES;
+    private boolean targetYInitialized;
     private double targetDistanceCm = Double.NaN;
+    private double targetDeltaXInches = Double.NaN;
+    private double robotYInches = Double.NaN;
     private double relativeTargetDegrees;
     private boolean targetReachable = true;
     private boolean hasPose;
@@ -50,17 +53,34 @@ public final class TurretAimCommand extends CommandBase {
         hasPose = pose != null;
         if (pose == null) {
             targetDistanceCm = Double.NaN;
+            targetDeltaXInches = Double.NaN;
+            robotYInches = Double.NaN;
             return;
         }
 
         double x = pose.getX(DistanceUnit.INCH);
         double y = pose.getY(DistanceUnit.INCH);
-        targetX = blueAlliance.getAsBoolean()
-                ? TurretConstants.BLUE_TARGET_X_INCHES : TurretConstants.RED_TARGET_X_INCHES;
-        targetY = y < TurretConstants.SWITCH_Y_INCHES
-                ? TurretConstants.LOW_TARGET_Y_INCHES : TurretConstants.HIGH_TARGET_Y_INCHES;
+        robotYInches = y;
+        boolean blue = blueAlliance.getAsBoolean();
+        targetX = blue ? TurretConstants.BLUE_TARGET_X_INCHES : TurretConstants.RED_TARGET_X_INCHES;
+        if (blue && x > TurretConstants.SWITCH_X_INCHES && y > TurretConstants.SWITCH_Y_INCHES) {
+            targetX += TurretConstants.BLUE_NEAR_HIGH_TARGET_X_OFFSET_INCHES;
+        }
+        double halfBand = TurretConstants.SWITCH_Y_HYSTERESIS_INCHES / 2.0;
+        if (!targetYInitialized) {
+            targetY = y < TurretConstants.SWITCH_Y_INCHES
+                    ? TurretConstants.LOW_TARGET_Y_INCHES : TurretConstants.HIGH_TARGET_Y_INCHES;
+            targetYInitialized = true;
+        } else if (targetY == TurretConstants.LOW_TARGET_Y_INCHES
+                && y > TurretConstants.SWITCH_Y_INCHES + halfBand) {
+            targetY = TurretConstants.HIGH_TARGET_Y_INCHES;
+        } else if (targetY == TurretConstants.HIGH_TARGET_Y_INCHES
+                && y < TurretConstants.SWITCH_Y_INCHES - halfBand) {
+            targetY = TurretConstants.LOW_TARGET_Y_INCHES;
+        }
         double deltaX = targetX - x;
         double deltaY = targetY - y;
+        targetDeltaXInches = Math.abs(deltaX);
         targetDistanceCm = DistanceUnit.CM.fromInches(Math.hypot(deltaX, deltaY));
 
         if (!enabled) {
@@ -79,12 +99,25 @@ public final class TurretAimCommand extends CommandBase {
         return targetDistanceCm;
     }
 
+    public double getTargetDeltaXInches() {
+        return targetDeltaXInches;
+    }
+
+    public double getRobotYInches() {
+        return robotYInches;
+    }
+
     /**
      * True while aiming is on, there is a pose, and the target lies in the turret's dead zone: outside
      * the +/- MAX_OFFSET_DEGREES travel, so the turret stops at its limit instead of on the target.
      */
     public boolean isInDeadZone() {
         return enabled && hasPose && !targetReachable;
+    }
+
+    public boolean isTurretOnTarget() {
+        return enabled && hasPose && targetReachable
+                && turret.isAtTarget(System.nanoTime() / 1e9, TurretConstants.ON_TARGET_TOLERANCE_DEGREES);
     }
 
     public void addTelemetry(Telemetry telemetry) {

@@ -43,6 +43,8 @@ public final class Shooter extends SubsystemBase {
     private boolean manual;
     private boolean flywheelEnabled = true;
     private double manualPower = ShooterConstants.INITIAL_MANUAL_POWER;
+    private boolean farXBoostInitialized;
+    private boolean farXBoostActive;
 
     // Shot log: filtered RPM of the last SHOT_WINDOW_SECONDS, the shot in progress and the last volley.
     private static final String LOG_TAG = "Shooter";
@@ -93,6 +95,8 @@ public final class Shooter extends SubsystemBase {
         lastTime = now;
         distanceTarget.reset(targetRpm);
         lastDistanceBaseRpm = Double.NaN;
+        farXBoostInitialized = false;
+        farXBoostActive = false;
         resetFeedback();
         filterPrimed = false;                             // start the filter at the first reading
         readyToFeed = false;
@@ -116,6 +120,8 @@ public final class Shooter extends SubsystemBase {
         distanceRpmEnabled = !distanceRpmEnabled;
         distanceTarget.reset(targetRpm);
         lastDistanceBaseRpm = Double.NaN;
+        farXBoostInitialized = false;
+        farXBoostActive = false;
         resetFeedback();
     }
 
@@ -141,7 +147,20 @@ public final class Shooter extends SubsystemBase {
         return filteredRpm;
     }
 
+    public boolean isFarXBoostActive() {
+        return farXBoostActive;
+    }
+
     public void updateControl(double now, double hiveDistanceCm) {
+        updateControl(now, hiveDistanceCm, Double.NaN, Double.NaN);
+    }
+
+    public void updateControl(double now, double hiveDistanceCm, double targetDeltaXInches) {
+        updateControl(now, hiveDistanceCm, targetDeltaXInches, Double.NaN);
+    }
+
+    public void updateControl(double now, double hiveDistanceCm, double targetDeltaXInches,
+                              double robotYInches) {
         if (!fixedGains) {
             readDashboardGains();
         }
@@ -149,12 +168,38 @@ public final class Shooter extends SubsystemBase {
         double dt = Math.max(elapsed, ShooterConstants.MIN_CONTROL_DT_SECONDS);
         lastTime = now;
         if (distanceRpmEnabled) {
-            if (Double.isFinite(hiveDistanceCm) && hiveDistanceCm >= 0) {
-                lastDistanceBaseRpm = rpmForDistance(hiveDistanceCm);
+            if (Double.isFinite(targetDeltaXInches)) {
+                double absDeltaX = Math.abs(targetDeltaXInches);
+                double halfBand = ShooterConstants.FAR_X_HYSTERESIS_INCHES / 2.0;
+                if (!farXBoostInitialized) {
+                    farXBoostActive = absDeltaX > ShooterConstants.FAR_X_THRESHOLD_INCHES;
+                    farXBoostInitialized = true;
+                } else if (!farXBoostActive
+                        && absDeltaX > ShooterConstants.FAR_X_THRESHOLD_INCHES + halfBand) {
+                    farXBoostActive = true;
+                } else if (farXBoostActive
+                        && absDeltaX < ShooterConstants.FAR_X_THRESHOLD_INCHES - halfBand) {
+                    farXBoostActive = false;
+                }
             }
-            // A brief loss of distance must not bounce between the curve and the fixed target.
-            double baseRpm = Double.isFinite(lastDistanceBaseRpm) ? lastDistanceBaseRpm : fixedRpm;
-            requestedRpm = Range.clip(baseRpm + rpmTrim, ShooterConstants.MIN_RPM, ShooterConstants.MAX_RPM);
+            boolean inFixedYZone = Double.isFinite(robotYInches)
+                    && robotYInches >= ShooterConstants.FIXED_Y_MIN_INCHES
+                    && robotYInches <= ShooterConstants.FIXED_Y_MAX_INCHES;
+            if (inFixedYZone) {
+                lastDistanceBaseRpm = ShooterConstants.FIXED_Y_ZONE_RPM;
+                requestedRpm = ShooterConstants.FIXED_Y_ZONE_RPM;
+            } else {
+                if (Double.isFinite(hiveDistanceCm) && hiveDistanceCm >= 0) {
+                    double curveRpm = rpmForDistance(hiveDistanceCm);
+                    if (farXBoostActive) {
+                        curveRpm += ShooterConstants.FAR_X_RPM_BOOST;
+                    }
+                    lastDistanceBaseRpm = curveRpm;
+                }
+                // A brief loss of distance must not bounce between the curve and the fixed target.
+                double baseRpm = Double.isFinite(lastDistanceBaseRpm) ? lastDistanceBaseRpm : fixedRpm;
+                requestedRpm = Range.clip(baseRpm + rpmTrim, ShooterConstants.MIN_RPM, ShooterConstants.MAX_RPM);
+            }
             targetRpm = distanceTarget.update(requestedRpm, elapsed);
         } else {
             targetRpm = requestedRpm = fixedRpm;
