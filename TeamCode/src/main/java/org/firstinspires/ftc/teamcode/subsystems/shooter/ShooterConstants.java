@@ -1,7 +1,9 @@
 package org.firstinspires.ftc.teamcode.subsystems.shooter;
 
+import com.acmerobotics.dashboard.config.Config;
 import com.qualcomm.robotcore.hardware.DcMotor;
 
+@Config
 public final class ShooterConstants {
     private ShooterConstants() { }
 
@@ -58,25 +60,21 @@ public final class ShooterConstants {
     public static final double VOLLEY_GAP_SECONDS = 0.8;
     public static final int SHOTS_SHOWN = 6;
 
-    // Flywheel target fitted to the 2026-12-18 shooting data (shifted -100 RPM), with distance in cm.
-    // The smooth V-shaped curve bottoms out near 101.35 cm at 3249 RPM.
-    // Hold the endpoint RPM outside the measured interval.
-    static final double DISTANCE_RPM_MIN_CM = 86.7;
-    static final double DISTANCE_RPM_MAX_CM = 178.4;
-    static final double DISTANCE_RPM_CENTER_CM = 98.89973;
-    static final double DISTANCE_RPM_ROUNDING_CM = 5.0;
-    static final double DISTANCE_RPM_OFFSET = 3216.79839;
-    static final double DISTANCE_RPM_LINEAR_COEFFICIENT = -3.15438;
-    static final double DISTANCE_RPM_HYPOT_COEFFICIENT = 7.17709;
-    static final double FAR_X_THRESHOLD_INCHES = 24.0;
-    static final double FAR_X_HYSTERESIS_INCHES = 5.0;
-    static final double FAR_X_RPM_BOOST = 100.0;
-    static final double FIXED_Y_MIN_INCHES = 48.0;
-    static final double FIXED_Y_MAX_INCHES = 96.0;
-    static final double FIXED_Y_ZONE_RPM = 3200.0;
+    // Raw KillerKing shooting measurements: {distance cm, target RPM}.
+    // Keep exactly eight points, with strictly increasing distances. No fitted curve or RPM shift.
+    public static double[][] shotPoints = {
+            {91.8, 3300},
+            {105.0, 3325},
+            {121.2, 3400},
+            {135.1, 3440},
+            {176.4, 3600},
+            {182.9, 3725},
+            {199.1, 3800},
+            {227.5, 3925},
+    };
 
     public enum Gain {
-        P(0.00010),
+        P(0.0001),
         I(0.00001),
         D(0.000001),
         F(0.000002);

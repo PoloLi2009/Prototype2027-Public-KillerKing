@@ -2,11 +2,22 @@ package org.firstinspires.ftc.teamcode.subsystems.vision;
 
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants;
+import java.util.ArrayList;
+import java.util.List;
 import static org.firstinspires.ftc.teamcode.subsystems.vision.VisionPoseHistory.*;
 
-/** Periodic 2-second Limelight calibration policy; strictly disabled while shooting. */
+/** Public's confirmed-drift calibration without a chassis-speed gate; disabled while shooting. */
 public final class VisionCalibration {
+    private static final double DRIFT_ROUNDING_TOLERANCE = 1e-9;
+    private static final class CalibrationDelta {
+        final double xCm, yCm, headingDegrees;
+        CalibrationDelta(double xCm, double yCm, double headingDegrees) {
+            this.xCm = xCm; this.yCm = yCm; this.headingDegrees = headingDegrees;
+        }
+    }
+    private final List<CalibrationDelta> deltas = new ArrayList<>(VisionConstants.calibrationFrames);
     private double lastAppliedTimestamp = Double.NaN;
+    private double lastFrameTimestamp = Double.NaN, lastFrameTime;
     private double lastSuccess = Double.NEGATIVE_INFINITY;
     private double forcedAt = Double.NaN;
     private String status = "Waiting for corrected vision";
@@ -26,6 +37,7 @@ public final class VisionCalibration {
         }
         boolean shooting = firing || feedingShot;
         if (frame == null || visualNow == null || odometry == null) {
+            deltas.clear();
             positionErrorCm = headingErrorDegrees = aimErrorDegrees = Double.NaN;
             if (shooting) {
                 status = "Shooting: vision calibration strictly disabled";
@@ -45,24 +57,81 @@ public final class VisionCalibration {
         aimErrorDegrees = Math.abs(wrap(VisionMath.coordinateYawErrorDegrees(visualNow, targetX, targetY, 0)
                 - VisionMath.coordinateYawErrorDegrees(odometry, targetX, targetY, 0)));
         if (shooting) {
+            deltas.clear();
             status = "Shooting: vision calibration strictly disabled";
             return null;
         }
         if (frame.timestamp == lastAppliedTimestamp) return null;
         if (Double.isFinite(forcedAt)) {
             forcedAt = Double.NaN;
+            deltas.clear();
             status = "Manual B: direct Limelight X/Y and chassis heading";
             return visualNow;
         }
-        double elapsed = now - lastSuccess;
-        if (elapsed < VisionConstants.calibrationIntervalSeconds) {
-            status = String.format("Next periodic calibration in %.1f s",
-                    Math.max(0.0, VisionConstants.calibrationIntervalSeconds - elapsed));
+        if (!Double.isFinite(frame.timestamp) || frame.timestamp == lastFrameTimestamp) return null;
+        if (frame.timestamp < lastFrameTimestamp
+                || now - lastFrameTime > VisionConstants.maxResultAgeMs / 1000.0) {
+            deltas.clear();
+        }
+        lastFrameTimestamp = frame.timestamp;
+        lastFrameTime = now;
+        // Match Public's first visual initialization, then require confirmed drift for later writes.
+        if (!Double.isFinite(lastSuccess)) {
+            status = "Initialized from first corrected frame";
+            return visualNow;
+        }
+        boolean needCorrection = positionErrorCm > VisionConstants.positionDriftCm + DRIFT_ROUNDING_TOLERANCE
+                || Math.abs(dh) > VisionConstants.headingDriftDegrees + DRIFT_ROUNDING_TOLERANCE
+                || aimErrorDegrees > VisionConstants.aimDriftDegrees + DRIFT_ROUNDING_TOLERANCE;
+        if (!needCorrection) {
+            deltas.clear();
+            status = "Vision and Pinpoint agree within correction thresholds";
             return null;
         }
-        status = "Periodic 2s: direct Limelight X/Y and chassis heading";
-        return visualNow;
+        CalibrationDelta latest = new CalibrationDelta(dx, dy, dh);
+        if (deltas.size() == VisionConstants.calibrationFrames) deltas.remove(0);
+        deltas.add(latest);
+        double positionSpread = 0, headingSpread = 0;
+        for (int i = 0; i < deltas.size(); i++) {
+            CalibrationDelta a = deltas.get(i);
+            for (int j = 0; j < i; j++) {
+                CalibrationDelta b = deltas.get(j);
+                positionSpread = Math.max(positionSpread, Math.hypot(a.xCm - b.xCm, a.yCm - b.yCm));
+                headingSpread = Math.max(headingSpread, Math.abs(wrap(a.headingDegrees - b.headingDegrees)));
+            }
+        }
+        if (positionSpread > VisionConstants.maxCorrectionSpreadCm + DRIFT_ROUNDING_TOLERANCE
+                || headingSpread > VisionConstants.maxCorrectionSpreadDegrees + DRIFT_ROUNDING_TOLERANCE) {
+            deltas.clear();
+            deltas.add(latest);
+            status = "Vision correction changed; restarting frame confirmation";
+            return null;
+        }
+        if (deltas.size() < VisionConstants.calibrationFrames) {
+            status = String.format("Waiting for consistent vision frames %d/%d",
+                    deltas.size(), VisionConstants.calibrationFrames);
+            return null;
+        }
+        if (now - lastSuccess < VisionConstants.calibrationIntervalSeconds) {
+            status = "Vision correction cooldown";
+            return null;
+        }
+        double xSum = 0, ySum = 0, headingOffsetSum = 0;
+        for (CalibrationDelta delta : deltas) {
+            xSum += delta.xCm;
+            ySum += delta.yCm;
+            headingOffsetSum += wrap(delta.headingDegrees - latest.headingDegrees);
+        }
+        int count = deltas.size();
+        Pose2D corrected = pose(x(odometry) + xSum / count / 2.54,
+                y(odometry) + ySum / count / 2.54,
+                heading(odometry) + latest.headingDegrees + headingOffsetSum / count);
+        deltas.clear();
+        status = "Confirmed vision drift: applying averaged X/Y and chassis heading";
+        return corrected;
     }
     /** Called only after the Pinpoint device accepted a write. */
-    public void markApplied(double now, double timestamp) { lastSuccess = now; lastAppliedTimestamp = timestamp; }
+    public void markApplied(double now, double timestamp) {
+        lastSuccess = now; lastAppliedTimestamp = timestamp; deltas.clear();
+    }
 }

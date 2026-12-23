@@ -446,7 +446,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     return;
                 }
                 gate.setOpen(true);
-                intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.AUTO_FIRE_FEED_MOTOR_POWER);
+                intake.setPowers(IntakeConstants.FIRE_INTAKE_MOTOR_POWER, IntakeConstants.AUTO_FIRE_FEED_MOTOR_POWER);
                 gateOpened = feedStarted = clock.seconds();
                 shotStatus = String.format("定时送料 0.00 / %.2f s", VOLLEY_SECONDS);
                 RobotLog.ii(name, "%s feeding at %.2f s after %.2f s wait, target %.0f RPM, measured %.0f RPM", step,

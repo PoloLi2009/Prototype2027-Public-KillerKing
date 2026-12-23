@@ -38,9 +38,6 @@ import org.firstinspires.ftc.teamcode.subsystems.vision.VisionConstants;
 import java.util.function.BooleanSupplier;
 
 public abstract class KillerKingTeleOp extends CommandOpMode {
-    private static final double MATCH_FIRE_FEED_POWER = 0.8;
-    private static final double MATCH_FAR_X_FIRE_FEED_POWER = 0.6;
-
     private final Alliance alliance;
     private final boolean tuneShooter;
     private Drive drive;
@@ -109,10 +106,7 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
             }
         }, hiveLights));
         Turret turret = new Turret(hardwareMap);
-        feedCommand = new FeedCommand(intake, gate, gamepad1, this::getRuntime,
-                this::isShotLocked,
-                () -> tuneShooter ? IntakeConstants.FIRE_FEED_MOTOR_POWER
-                        : (shooter.isFarXBoostActive() ? MATCH_FAR_X_FIRE_FEED_POWER : MATCH_FIRE_FEED_POWER));
+        feedCommand = new FeedCommand(intake, gate, gamepad1, this::getRuntime, this::isShotLocked);
         intake.setDefaultCommand(feedCommand);
         vision = new Vision(hardwareMap, alliance);
         visionUpdateCommand = new VisionUpdateCommand(vision, pinpoint, turret,
@@ -292,7 +286,7 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         telemetry.addData("Intake / 通道 实际功率", "%.2f / %.2f", intake.getIntakePower(), intake.getFeedPower());
         telemetry.addData("球挡", gate.isOpen() ? "开" : "关");
         telemetry.addLine("手柄 2  ←/→ 选增益  ↑/↓ 调增益  A 切模式  LB/RB 调手动功率");
-        telemetry.addLine("手柄 2 X 切换固定 RPM / 距离曲线");
+        telemetry.addLine("手柄 2 X 切换固定 RPM / 射击表");
     }
 
     private void updateLoopTime() {

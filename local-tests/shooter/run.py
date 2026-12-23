@@ -6,16 +6,29 @@ ROOT = Path(__file__).resolve().parents[2]
 CACHE = Path.home()/'.gradle/caches/modules-2/files-2.1'
 JAVA = Path(os.environ.get('JAVA_HOME', '/Library/Java/JavaVirtualMachines/jdk-17.jdk/Contents/Home'))/'bin'
 MOCKS = {
+# Avoid Android's OpenGL orientation math: this runner supplies a fake IMU with zero yaw.
+'RevHubOrientationOnRobot.java': """package com.qualcomm.hardware.rev;
+import com.qualcomm.robotcore.hardware.ImuOrientationOnRobot;
+import org.firstinspires.ftc.robotcore.external.navigation.Quaternion;
+public class RevHubOrientationOnRobot implements ImuOrientationOnRobot {
+ public enum LogoFacingDirection {UP,DOWN,LEFT,RIGHT,FORWARD,BACKWARD}
+ public enum UsbFacingDirection {UP,DOWN,LEFT,RIGHT,FORWARD,BACKWARD}
+ public RevHubOrientationOnRobot(LogoFacingDirection logo,UsbFacingDirection usb){}
+ public Quaternion imuCoordinateSystemOrientationFromPerspectiveOfRobot(){return null;}
+ public Quaternion imuRotationOffset(){return null;}
+ public Quaternion angularVelocityTransform(){return null;}
+}""",
 'HardwareMap.java': '''package com.qualcomm.robotcore.hardware;
 import java.util.*;
 public class HardwareMap {
  private final Map<String,Object> devices;
  public HardwareMap(Map<String,Object> devices){this.devices=devices;}
  public <T>T get(Class<? extends T> type,String name){return type.cast(devices.get(name));}
+ public <T>T tryGet(Class<? extends T> type,String name){return type.cast(devices.get(name));}
  public <T>List<T> getAll(Class<? extends T> type){List<T> result=new ArrayList<>();for(Object d:devices.values())if(type.isInstance(d))result.add(type.cast(d));return result;}
 }''',
 'RobotLog.java': '''package com.qualcomm.robotcore.util;
-public class RobotLog {public static void ii(String t,String f,Object...a){}public static void ww(String t,String f,Object...a){}public static void ee(String t,String f,Object...a){}}
+public class RobotLog {public static void ii(String t,String f,Object...a){}public static void ww(String t,String f,Object...a){}public static void ee(String t,String f,Object...a){}public static void ee(String t,Throwable e,String f,Object...a){}}
 ''',
 'FtcDashboard.java': '''package com.acmerobotics.dashboard;
 import java.util.*;import com.acmerobotics.dashboard.telemetry.TelemetryPacket;import org.firstinspires.ftc.robotcore.external.Telemetry;

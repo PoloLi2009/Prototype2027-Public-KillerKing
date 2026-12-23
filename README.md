@@ -24,7 +24,7 @@ Killer King 的 Driver Station 手动程序为蓝方 `Blue` 和红方 `Red`（`M
 | 方块 / X | 将当前车头方向设为驾驶前方，只重置驾驶用的 Control Hub IMU，不改变 Pinpoint 定位 |
 | ↑ / ↓ | 手动微调 Intake 高度，每按一次 ±0.1（平时不用动，INIT 时就在固定高度 0.53） |
 | ← / → | 飞轮目标转速减 / 加 25 RPM，距离模式下调整曲线结果的偏移。手柄 2 的 ← / → 功能相同（见下面 Gamepad 2） |
-| RT（右扳机） | 立即打开球挡，100 ms 后送料（Intake 0.6，通道 0.75），松开停止；射球期间严格不进行 Limelight 校准 |
+| RT（右扳机） | 立即打开球挡，100 ms 后送料（Intake 1.0，通道 1.0），松开停止；射球期间严格不进行 Limelight 校准 |
 | LT（左扳机） | 按下关闭球挡，按住吸球；Intake 高度不变（不再有抬起 / 放下） |
 | LB（左肩键） | 按住时反转 Intake（1.0）和通道（0.8） |
 | 圆圈 / B | 两个手柄功能相同：用当前合格画面直接覆盖 Pinpoint 的 X/Y 和车身航向；没有合格画面则最多等 1 s，不分两阶段，不等 5 帧 |
@@ -41,7 +41,11 @@ Killer King 的 Driver Station 手动程序为蓝方 `Blue` 和红方 `Red`（`M
 
 两个 Limelight Tuning 程序的手柄 2 ← / → 仍是选增益（见下面调参部分）。
 
-按下 Driver Station 的 Start 后，`Blue` 和 `Red` 根据到当前 Hive 目标点的距离自动设置飞轮转速。Intake 电机固定 1.0（`IntakeConstants.INTAKE_MOTOR_POWER`）。通道电机分三个值：手动程序的吸球、反转和自动吸球用 0.8（`FEED_MOTOR_POWER`），两个稳定版自动射球送料时用 0.6（`AUTO_FIRE_FEED_MOTOR_POWER`）。手动程序按住 RT 射球时，Intake 用 0.6（`FIRE_INTAKE_MOTOR_POWER`），通道用 0.75（`FIRE_FEED_MOTOR_POWER`）；吸球和反转还是 1.0 / 0.8。电机优先级依次为 RT、LT、LB。按住 RT 射球时立即开挡，100 ms 后直接送料，不等待飞轮到速或视觉校准，持续到松开 RT。RT 和 LT 同时按下时优先开挡射击，松开 RT 后仍按住 LT 会关闭球挡。松开按键后，球挡保持上一次位置。
+按下 Driver Station 的 Start 后，`Blue` 和 `Red` 根据到当前 Hive 目标点的距离自动设置飞轮转速。Intake 电机固定 1.0（`IntakeConstants.INTAKE_MOTOR_POWER`）。
+
+Intake and feed motors share 1.0 in every firing mode: match TeleOp (including far-X shots), tuning and autonomous. `FIRE_FEED_MOTOR_POWER` is the shared firing value; `FIRE_INTAKE_MOTOR_POWER` and `AUTO_FIRE_FEED_MOTOR_POWER` reference it; intake/reverse remain 1.0 / 0.8.
+
+电机优先级依次为 RT、LT、LB。按住 RT 射球时立即开挡，100 ms 后直接送料，不等待飞轮到速或视觉校准，持续到松开 RT。RT 和 LT 同时按下时优先开挡射击，松开 RT 后仍按住 LT 会关闭球挡。松开按键后，球挡保持上一次位置。
 
 按住 RT 时开挡并送料，球挡打开后等待 100 ms。云台回中和跨越行程缺口时也按此方式发射。
 
@@ -53,7 +57,7 @@ Killer King 的 Driver Station 手动程序为蓝方 `Blue` 和红方 `Red`（`M
 | --- | --- |
 | `0` / `1` / `2` / `3` | 左前 / 左后 / 右前 / 右后底盘电机，左侧正向、右侧反向 |
 | `00` / `01` | 带编码器的飞轮电机（FORWARD，直接读取编码器速度） / 另一侧飞轮电机 |
-| `03` / `02` | Intake 电机 / 通道电机（反向；手动和自动吸球 0.8，手动射球 0.75，自动射球 0.6） |
+| `03` / `02` | Intake motor / feed motor (`REVERSE`; intake uses 0.8; every firing mode uses 1.0) |
 | `s0` / `s00` | Intake 抬升舵机，所有程序都固定在一个高度 0.53 / 0.44（`IntakeConstants.LIFT_POSITION`，数值越大越高），不再分抬起位和吸球位；手动程序可用 D-pad 微调 |
 | `s2` / `s01` | 云台舵机，同向控制 |
 | `turret_analog` | 可选云台舵机 Analog 反馈（位置 `0` 对应 `3.04 V`，位置 `1` 对应 `0.10 V`），供 Limelight 曝光时云台角补偿 |
@@ -76,7 +80,11 @@ Killer King 全速横移时前轮推得比后轮多，起步阶段车头会转�
 
 ## Limelight 视觉定位（pengjinDaniel Overturn 移植版）
 
-来源是本地 `FTC-16095-FatDragon-2027-Public`，Git 远程为 `pengjinDaniel/FTC-16095-FatDragon-Overturn`，基于提交 `77a9725`。`VisionMath.java`、`Alliance.java` 和 `CellCluster.java` 原样复制；`Vision.java` 移植该项目的 MT1 读取、时间戳/冻结帧、Tag 面积与 HIVE 几何检查，`VisionCalibration.java` 移植实际比赛使用的三帧低速校准规则。来源的比赛程序默认不启用 EKF，本项目也不引入未使用的 EKF 分支。
+来源是本地 `FTC-16095-FatDragon-2027-Public`，Git 远程为 `pengjinDaniel/FTC-16095-FatDragon-Overturn`，基于提交 `77a9725`。`VisionMath.java`、`Alliance.java` 和 `CellCluster.java` 原样复制；`Vision.java` 移植该项目的 MT1 读取、时间戳/冻结帧、Tag 面积与 HIVE 几何检查。
+
+`VisionCalibration.java` follows Public's three-frame confirmed-drift policy without its chassis-speed or low-speed exposure gates.
+
+来源的比赛程序默认不启用 EKF，本项目也不引入未使用的 EKF 分支。
 
 旧的 `LimelightVision`、`HiveFlatPoseSolver`、`VisionLocalization`、旧 EKF/WPI/历史实现、两个旧视觉命令和三个旧视觉测试已移除。四个手动入口现在共用新 `VisionUpdateCommand`。
 
@@ -95,7 +103,9 @@ Killer King 全速横移时前轮推得比后轮多，起步阶段车头会转�
 
 HIVE 解算使用来源项目的地面约束求根算法：转轴高度 43.9497007874 in、倾角上限 35°、车身水平误差上限 10°。新帧须来自当前 OpMode、对应 pipeline、包含本方可用 HIVE Tag；最少两个 Tag，面积至少 0.01%，总曝光年龄不超过 200 ms。无效、冻结、乱序和过期画面不参与校准。
 
-非射球状态下，每隔 **2.0 s** 自动用当前合格的 Limelight 帧（≥ 2 个本方 Tag、未过期、曝光时云台角有效且非已应用的同一物理帧）在补偿云台角和曝光后运动后，直接将完整 X/Y/车身航向写回 Pinpoint。射球期间（按住 RT 或送料中）**严格不进行任何视觉校准**（包括周期校准和 B 键）。非射球时按两个手柄的 B 键可立刻强制校准一次（跳过 2 s 周期，无合格帧最多等 1 s）。每个物理画面最多成功改写一次，成功时两块灯短亮蓝色。Driver Station 同时显示当前位置差、车身航向差和瞄准角差。
+Outside shooting, the first usable visual pose initializes Pinpoint. Later corrections follow Public's drift policy: position error >10 cm, chassis-heading error >15 degrees, or aim-direction error >2 degrees starts confirmation. Three distinct valid frames must agree on the correction within 3 cm and 2 degrees; average their correction deltas and apply them to the current pose. Successful writes have a 0.3 s cooldown. There is no chassis translation-speed, turn-rate, or low-speed exposure requirement. KillerKing keeps its two-tag validation and turret/exposure-motion compensation.
+
+Holding RT or feeding a shot blocks all vision writes and clears partial frame confirmation. Either gamepad's B requests one immediate valid-frame correction, bypassing drift, confirmation and cooldown gates; it still cannot override shooting and expires after 1 s without a usable frame. Each physical frame can be applied only once. A successful write flashes both lights blue. Driver Station shows position, chassis-heading and aim-direction differences.
 
 丢 Tag、画面无效或云台补偿条件不满足时，不改写 Pinpoint，自瞄继续使用 Pinpoint 当前位姿；Pinpoint 本身无效则保持云台。飞轮、送料、底盘控制和红蓝目标点沿用本车设定。
 
@@ -128,26 +138,44 @@ HIVE 解算使用来源项目的地面约束求根算法：转轴高度 43.94970
 
 自动程序的彩虹灯功能已取消，红蓝两翻、三翻和单独停靠期间，两块 `s5` / `s05` 灯保持关闭。手动程序继续显示原有距离 / 锁射状态。Intake 共用固定高度由 0.56 调低到 **0.53**（镜像侧 0.47）；两翻自动的行进高度 0.50 保持原设定。
 
-在 Driver Station 的 `Quest` 组选择 **Shooter Dashboard Tuning**。连接 Control Hub 的 Wi-Fi，打开 **http://192.168.43.1:8080/dash**，在 Config 面板展开 `ShooterDashboardConstants`，编辑并发送 `P`、`I`、`D`、`F` 和 `TARGET_RPM`。`P` / `I` / `D` / `F` 是**所有程序共用的唯一一份飞轮 PIDF**（比赛手动、自动、调参程序每个循环都读它），这里改了别的程序也跟着变；`TARGET_RPM` 只用于这个测试程序，默认 3375 RPM。可以在 INIT 时设参数，START 后飞轮默认按固定目标转动，手柄 1 A / 叉可关闭 / 恢复；参数会在下一控制循环应用。数值必须有限且非负，RPM 按飞轮现有 0–6000 范围限幅。
+在 Driver Station 的 `Quest` 组选择 **Shooter Dashboard Tuning**。连接 Control Hub 的 Wi-Fi，打开 **http://192.168.43.1:8080/dash**，在 Config 面板展开 `ShooterDashboardConstants`，编辑并发送 `P`、`I`、`D`、`F` 和 `TARGET_RPM`。`P` / `I` / `D` / `F` 是**所有程序共用的唯一一份飞轮 PIDF**（比赛手动、自动、调参程序每个循环都读它），这里改了别的程序也跟着变；`TARGET_RPM` is shared by this test and `Shooter PID`，默认 3375 RPM。可以在 INIT 时设参数，START 后飞轮默认按固定目标转动，手柄 1 A / 叉可关闭 / 恢复；参数会在下一控制循环应用。数值必须有限且非负，RPM 按飞轮现有 0–6000 范围限幅。
 
 手柄 1：A / 叉开关飞轮，LT 吸球、RT 开挡射球、LB 反转；沿用当前正常送料逻辑，立即开挡、100 ms 后送料，不等待飞轮到速，一直持续到松开 RT。云台固定中位 0.50，通过手动摆放机器人瞄准。此测试不需要 Limelight、Pinpoint 或底盘。
 
 在 Dashboard 的 Graph 中选择 `TargetRPM`、`RPM`、`RawRPM`、`ErrorRPM`、`Output`，观察射球掉速及恢复。网页和 Driver Station 同时显示送料与球挡状态。STOP 会停止飞轮、Intake 和通道，并关闭球挡。在网页或手柄上改的 PIDF 对所有程序生效，停止后、换程序后都保留在当前 App 进程，重启 App 恢复代码里的值；网页上改完数要**按 Enter**（或点 Configuration 右上角的保存）才会发给机器人，名字前面有 `*` 表示还没发出去。要永久保留就改 `ShooterDashboardConstants.java` 里的 `P` / `I` / `D` / `F`（`ShooterConstants` 里不再有 PIDF）。四个手动程序的遥测 `P / I / D / F` 显示当前真正在用的值。某个值是负数或不是数字时，四个都沿用上一次的有效值，遥测会提示。代码里的值：P 0.002、I 0、D 0、F 0.00015（2026-12-17 再次降低 P 的试调值，待实车验证）。
 
+## Manual Shooter PID (Quest)
+
+`Shooter PID` ports Public's manual shooting test to KillerKing hardware and RPM. It uses the current `ShooterDashboardConstants` gains and fixed `TARGET_RPM`; it does not read the distance table. Aim the launcher manually. Blue HIVE distance is shown in cm using KillerKing's Limelight-calibrated Pinpoint pose and current raised CELL. The first visual alignment is required before showing a distance; afterward Pinpoint continues tracking through tag loss. The turret is not driven by this test. No Public pitch servo, motor names or ticks/s targets are used.
+
+| Gamepad 1 | Action |
+| --- | --- |
+| Left/right sticks | Existing KillerKing field-centric driving |
+| RT | Run the flywheel at the fixed target, open the gate, then feed after 100 ms; release stops shooting |
+| LT / LB | Intake / reverse |
+| B | Stop flywheel, intake, feed and driving; release RT before shooting again |
+| D-pad up/down | Increase/decrease the fixed target by 25 RPM per press |
+| RB | Toggle the gate while RT is released |
+| Left stick button | Reset the driving heading |
+
+Dashboard Config exposes `ShooterDashboardConstants.P/I/D/F/TARGET_RPM`. Phone telemetry shows `到目标 Hive` in cm, and Graph adds `HiveDistanceCm` with `HiveDistanceValid` (0 while unavailable). Distance uses the ground-plane separation from robot center to the selected CELL opening center. INIT selects blue pipeline 0; RT blocks vision pose writes. Phone telemetry and Graph also show `TargetRPM`, `RPM` and `RawRPM`. Invalid target/gains stop the mechanisms. Intake and feed use the same 1.0 firing power as match TeleOp. STOP stops all motors and closes the gate.
+
 ## Limelight 飞轮调参
 
-在 Driver Station 的 `Quest` 分组选择蓝方 `Blue Tuning` 或红方 `Red Tuning`。启动后默认使用视觉校正和固定目标 3375 RPM 的飞轮 PIDF，手柄 2 的 X 可试用距离曲线。调参页显示目标及实测 RPM、飞轮实际输出、手动设定功率、增益、送料和球挡状态。手柄 2 调的增益直接写进 `ShooterDashboardConstants`，网页同步显示，换到别的程序也生效，重启 App 才恢复代码里的值。
+在 Driver Station 的 `Quest` 分组选择蓝方 `Blue Tuning` 或红方 `Red Tuning`。启动后默认使用视觉校正和固定目标 3375 RPM 的飞轮 PIDF，手柄 2 的 X 可试用射击表。调参页显示目标及实测 RPM、飞轮实际输出、手动设定功率、增益、送料和球挡状态。手柄 2 调的增益直接写进 `ShooterDashboardConstants`，网页同步显示，换到别的程序也生效，重启 App 才恢复代码里的值。
 
 `到目标 Hive` 显示自瞄位姿计算的平面直线距离，单位为厘米。两块灯用 Pinpoint 的读数计算到当前联盟 Hive 目标点的距离，90–160 cm（含两端）亮绿，区间外或 Pinpoint 不可用时亮红。视觉校准直接改写 Pinpoint 设备，所以灯和自瞄用的是同一个校准后的位置，校准的那一刻灯的距离会跟着跳。云台目标在死区时，不论距离，灯都常亮红色。初始化和停止时熄灯。距离区间在 `HiveLightsConstants` 中配置。
 
-比赛手动程序 `Blue` 和 `Red` 用 2026-12-18 的 10 组实测数据拟合飞轮转速。令 `u = 距离(cm) − 98.89973`，目标转速为 `3316.79839 − 3.15438 × u + 7.17709 × √(u² + 25)`。曲线在约 101.35 cm 时最低，为 3349 RPM。距离限制在实测区间 86.7–178.4 cm，超出时采用对应端点的转速，近端约 3450 RPM，远端约 3638 RPM。手柄微调和目标转速平滑继续应用。距离丢失时沿用上一份有效的曲线转速，首次有效距离到来前使用固定转速。
+Match `Blue` and `Red` now use the eight measured KillerKing shooting points, stored as `{distanceCm, targetRpm}` rows in `ShooterConstants.shotPoints`. Distances span 91.8-227.5 cm and target RPM spans 3300-3925. There is one table, with no near/far split or pitch column. Interpolate linearly between neighboring rows and hold the corresponding endpoint outside the measured range. There is no fitted function, -100 RPM shift, far-X boost or fixed-Y RPM override. Gamepad RPM trim and existing target smoothing still apply.
+
+Edit `shotPoints` in code or Dashboard Config (`ShooterConstants`). Keep exactly eight rows, finite positive distances in strictly increasing order, and finite RPM in (0, 6000]. Invalid tables stop distance-controlled flywheel output. Invalid or lost distance holds the last valid table value; before the first usable distance the fixed target is used. `xpj shooter tuner` defaults to the table's current minimum/maximum targets, 3300/3925 RPM.
 
 | 操作 | 功能 |
 | --- | --- |
 | 手柄 2 ← / → | 循环选择 P、I、D、F |
 | 手柄 2 ↑ / ↓ | 增 / 减所选增益，P 步长 0.00010，I 为 0.00001，F 为 0.000002，D 为 0.000001 |
 | 手柄 2 A | 切换 PIDF / 手动飞轮功率 |
-| 手柄 2 X | 切换固定目标 RPM / 按距离曲线 |
+| 手柄 2 X | 切换固定目标 RPM / 按射击表 |
 | 手柄 2 LB / RB | 减 / 加手动飞轮功率 0.01，范围 0 到 1 |
 | 手柄 1 ← / → | 减 / 加目标转速 25 RPM |
 
@@ -159,11 +187,11 @@ Graph 另有 `01 motor encoder RPM`：按 `ShooterConstants.PORT01_ENCODER_TICKS
 
 ## 距离模式目标转速防抖
 
-距离曲线不再直接跳变到 PIDF 目标。保留 0.20 s 时间常数平滑和 8 RPM 小幅波动防抖，已取消上升／下降速度上限和 50 ms 时间步上限，避免到达射击位置后仍被限速拖住。滤波按真实循环时间更新。滤波本身仍有短暂跟随延迟，小幅波动保留最多约 8 RPM 的目标滞回。
+射击表不再直接跳变到 PIDF 目标。保留 0.20 s 时间常数平滑和 8 RPM 小幅波动防抖，已取消上升／下降速度上限和 50 ms 时间步上限，避免到达射击位置后仍被限速拖住。滤波按真实循环时间更新。滤波本身仍有短暂跟随延迟，小幅波动保留最多约 8 RPM 的目标滞回。
 
 距离短暂不可用时保持最近一次有效曲线值；从未获得有效距离时才用固定转速作为回退。D-pad 的 ±25 RPM 显式微调仍即时生效。自动程序、固定转速调参和实弹调参不经过距离目标平滑，飞轮关闭仍立即输出零功率。
 
-Dashboard Graph 的 `RequestedRPM` 是距离曲线原始请求，`TargetRPM` 是经过平滑后真正交给 PIDF 的目标，`RPM` / `RawRPM` 为实际测速。对比这三类数据可以区分目标抖动和实际闭环振荡。四个手动程序也发送 `Output`（电机实际输出功率），可单独勾选观察它是否随转速反复大幅变化；功率和 RPM 单位不同，观察小幅功率变化时不要同时勾选 0–6000 的坐标轴曲线。本次不修改距离曲线标定点或当前 P/I/D/F；如果目标稳定后实际转速仍明显振荡，需要根据实车曲线继续调 PID。
+Dashboard Graph 的 `RequestedRPM` 是射击表原始请求，`TargetRPM` 是经过平滑后真正交给 PIDF 的目标，`RPM` / `RawRPM` 为实际测速。对比这三类数据可以区分目标抖动和实际闭环振荡。四个手动程序也发送 `Output`（电机实际输出功率），可单独勾选观察它是否随转速反复大幅变化；功率和 RPM 单位不同，观察小幅功率变化时不要同时勾选 0–6000 的坐标轴曲线。本次不修改射击表标定点或当前 P/I/D/F；如果目标稳定后实际转速仍明显振荡，需要根据实车曲线继续调 PID。
 
 ## 飞轮控制
 
@@ -183,7 +211,7 @@ Dashboard Graph 的 `RequestedRPM` 是距离曲线原始请求，`TargetRPM` 是
 
 **射球记录**（只用来分析，不影响控制）：滤波转速在 0.15 s 内比最高点掉了 60 RPM 以上、并且低于目标 30 RPM 以上，就算打出一颗球；转速从最低点回升 25 RPM 算这颗结束。相隔 0.8 s 以内的算同一轮。遥测 `上一轮出手 误差/掉速 RPM` 显示上一轮每颗球出手前的转速误差（出手前最高的滤波转速 − 目标）和这颗带走的转速，`上一轮出手 球间隔 s` 显示球与球的间隔。每颗球也写进 RobotLog（标签 `Shooter`，自动程序里也有），包括目标、出手前转速、掉速、间隔、电池电压（只在记录时读一次，不参与控制）和积分。如果同一轮几颗球的误差都在 ±20 RPM 以内，但落点还是有高有低，问题就不在飞轮转速，要查球本身、送料或出球结构。
 
-距离曲线是在当前增益下实测后拟合的（见上面）。各自动的射击转速是更早的增益下调的，没有跟着改，要试射核对。
+The eight table rows are the measured shooting points supplied by the operator. Recheck shot placement after changing the gains or feeding power. Autonomous routines retain their separately configured fixed RPM targets.
 
 ## 实弹飞轮自动调参 `Shooter Auto Tuner`（Quest）
 
@@ -203,7 +231,7 @@ INIT 时可在 Dashboard 的 `ShooterLiveTuningConstants` 修改测试转速、�
 | Y / 三角 | 结束比较并选出推荐值；未达到每组最少轮数时提示继续补测 |
 | 结果页 A | 将推荐值导入 `ShooterDashboardConstants`，所有程序都会用，重启 App 恢复代码里的值 |
 
-每轮请装相同数量，建议四颗。A 触发后，程序等待转速在目标 ±50 RPM 内持续 0.25 s，再开挡，100 ms 后按本车实际射球功率送料（Intake 0.6、通道 0.75）。送料结束关闭球挡、停止通道，继续测恢复，再切换到下一组，等待你补球和**再次按 A**；不会自动连开下一轮。
+每轮请装相同数量，建议四颗。A 触发后，程序等待转速在目标 ±50 RPM 内持续 0.25 s，再开挡，100 ms 后按本车实际射球功率送料（Intake 1.0、通道 1.0）。送料结束关闭球挡、停止通道，继续测恢复，再切换到下一组，等待你补球和**再次按 A**；不会自动连开下一轮。
 
 LT、LB、B、X 中断的轮次不计分。未测到至少 60 RPM 的真实负载掉速、采样断开、数据无效的轮次不计分，留在当前组重测。掉速只能作为负载判断，程序没有球数传感器，不能确认实际射出了四颗球。五秒仍不能到速就取消本轮，两次不能到速的候选排除；编码器或转速异常时暂停飞轮。
 
@@ -237,7 +265,7 @@ LT、LB、B、X 中断的轮次不计分。未测到至少 60 RPM 的真实负�
 
 ### 两翻
 
-两翻不用 Limelight、不分支、不用队友预装球。吸球、最后 12 in 慢速进 Flower、顶住停下算到达、到 Flower 后最多停 1.5 s、Garden 后退再回来吸球、Garden 吸完后 Intake 多转 1 s、射击前 Intake 和通道先转 1 s、自动射球送料 0.6 和 1200 ms，每轮分别设定飞轮转速。Far flower 的铲子在 04 射球时收起。05 起步时收铲，在预计接触近端 Flower 前 0.5 s 放铲；若低速接近，最迟在进入距终点 14 in 的可能卡停区时放铲，06 返程起步时立即收起，Intake 和通道继续转到车离开取球位置 6 in。RobotLog 标签与所选入口同名。
+两翻不用 Limelight、不分支、不用队友预装球。吸球、最后 12 in 慢速进 Flower、顶住停下算到达、到 Flower 后最多停 1.5 s、Garden 后退再回来吸球、Garden 吸完后 Intake 多转 1 s、射击前 Intake 和通道先转 1 s、自动射球送料 1.0 和 1200 ms，每轮分别设定飞轮转速。Far flower 的铲子在 04 射球时收起。05 起步时收铲，在预计接触近端 Flower 前 0.5 s 放铲；若低速接近，最迟在进入距终点 14 in 的可能卡停区时放铲，06 返程起步时立即收起，Intake 和通道继续转到车离开取球位置 6 in。RobotLog 标签与所选入口同名。
 
 红蓝两翻相同：每次吸球（Garden、Far flower、近端 Flower）结束、车开始开走的那一刻，Intake 高度从吸球高度 0.53 降到 0.5（`TRAVEL_LIFT_POSITION`），之后开往射击点和射球都在 0.5；下一次吸球开始时回到 0.53。Garden 的后退 5 cm 再回来属于吸球过程，仍是 0.53，回来吸满 0.5 s、真正开走时才降。日志会记一条 `pickup done, intake lowered to 0.50`。
 
@@ -257,7 +285,7 @@ LT、LB、B、X 中断的轮次不计分。未测到至少 60 RPM 的真实负�
 
 06 沿路径从 180° 线性转到 160°，到点时云台要转 -145.3°，离 ±160° 极限还有约 14.7°。如果朝 180°，要转 -165.3°，会超出行程落进死区。07 停靠的朝向沿路径反切线方向，从 66° 转到 0°；06 到达时朝 160°，所以 07 一开始车会先快速转约 94°（此时云台已回中）。
 
-四轮射击各有一个飞轮转速：`PRELOAD_SHOT_RPM`、`GARDEN_SHOT_RPM`、`FAR_FLOWER_SHOT_RPM`、`NEAR_FLOWER_SHOT_RPM`。下列转速沿用瞄点外移前的标定，文中厘米数为当时的距离。外移后的理论距离见上表。远端三轮用 3375 RPM 时打得过远，现在按手动程序当时的距离插值表在各自距离的值取整到 25 RPM：02（103 cm）3175、04（116.5 cm，往联盟墙移 10 cm 后）3225、06（105 cm）3175。当时（旧飞轮增益）的表从 109.4 cm 起，更近时手动程序也保持 3177，所以 02、06 用的是表的最低值。手动程序的距离曲线在上文，自动程序使用这里的固定转速。起点预装球（126 cm）从 3225 提到 3275 RPM（默认 3375 减 100）。按 Visualizer 的速度估算，最早的路线走路约 14.8 s、停留约 3.1 s、四轮射击约 7.5 s，合计约 25 s；现在的路线总路程 404 in，比最早的 373 in 多约 31 in。实车会慢一些，以 RobotLog 里记录的实测时间为准。
+四轮射击各有一个飞轮转速：`PRELOAD_SHOT_RPM`、`GARDEN_SHOT_RPM`、`FAR_FLOWER_SHOT_RPM`、`NEAR_FLOWER_SHOT_RPM`。下列转速沿用瞄点外移前的标定，文中厘米数为当时的距离。外移后的理论距离见上表。远端三轮用 3375 RPM 时打得过远，现在按手动程序当时的距离插值表在各自距离的值取整到 25 RPM：02（103 cm）3175、04（116.5 cm，往联盟墙移 10 cm 后）3225、06（105 cm）3175。当时（旧飞轮增益）的表从 109.4 cm 起，更近时手动程序也保持 3177，所以 02、06 用的是表的最低值。手动程序的射击表在上文，自动程序使用这里的固定转速。起点预装球（126 cm）从 3225 提到 3275 RPM（默认 3375 减 100）。按 Visualizer 的速度估算，最早的路线走路约 14.8 s、停留约 3.1 s、四轮射击约 7.5 s，合计约 25 s；现在的路线总路程 404 in，比最早的 373 in 多约 31 in。实车会慢一些，以 RobotLog 里记录的实测时间为准。
 
 ### 三翻
 
@@ -270,7 +298,7 @@ LT、LB、B、X 中断的轮次不计分。未测到至少 60 RPM 的真实负�
 | 起点（Pedro in） | (54.3656, 9.439)、270° | (87.1344, 132.061)、90° |
 | 停靠终点（Pedro in） | (11.9513, 94.5223)、0.1336° | (129.5487, 46.9777)、180.1336° |
 | 五轮转速 RPM | 3310 / 3210 / 3260 / 3210 / 3210（原值 + 35 RPM） | 同红方 |
-| 每轮送料 | 到位先等 0.3 s，开挡后通道以 0.6 固定送料 1.3 s，然后立即走 | 同红方 |
+| 每轮送料 | Wait 0.3 s at the pose, open the gate, feed at 1.0 for 1.3 s, then leave | 同红方 |
 
 Garden 的三翻入场弧线向场内抬高，控制点改为红方坐标 (37.7001, 24)、(6.9632, 38) in，先绕至 (6.9632, 24) in，再沿固定 X 直行约 35.6 cm 到原取球点 (6.9632, 9.9654) in。全程保持原 intake 朝向，弧线与最后直线切向一致，减少侧面切进球堆。蓝方按场地中心镜像。此修改仅用于红蓝三翻，实际取球净空仍需实车核对。
 

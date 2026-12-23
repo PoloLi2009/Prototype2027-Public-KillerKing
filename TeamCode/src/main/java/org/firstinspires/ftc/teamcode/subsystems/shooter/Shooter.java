@@ -43,8 +43,6 @@ public final class Shooter extends SubsystemBase {
     private boolean manual;
     private boolean flywheelEnabled = true;
     private double manualPower = ShooterConstants.INITIAL_MANUAL_POWER;
-    private boolean farXBoostInitialized;
-    private boolean farXBoostActive;
 
     // Shot log: filtered RPM of the last SHOT_WINDOW_SECONDS, the shot in progress and the last volley.
     private static final String LOG_TAG = "Shooter";
@@ -95,8 +93,6 @@ public final class Shooter extends SubsystemBase {
         lastTime = now;
         distanceTarget.reset(targetRpm);
         lastDistanceBaseRpm = Double.NaN;
-        farXBoostInitialized = false;
-        farXBoostActive = false;
         resetFeedback();
         filterPrimed = false;                             // start the filter at the first reading
         readyToFeed = false;
@@ -120,8 +116,6 @@ public final class Shooter extends SubsystemBase {
         distanceRpmEnabled = !distanceRpmEnabled;
         distanceTarget.reset(targetRpm);
         lastDistanceBaseRpm = Double.NaN;
-        farXBoostInitialized = false;
-        farXBoostActive = false;
         resetFeedback();
     }
 
@@ -140,15 +134,16 @@ public final class Shooter extends SubsystemBase {
         return targetRpm;
     }
 
-    /** Unsmooth distance-curve request, for comparison with the target actually passed to PIDF. */
+    /** Unsmooth distance-table request, for comparison with the target actually passed to PIDF. */
     public double getRequestedRpm() { return requestedRpm; }
 
     public double getFilteredRpm() {
         return filteredRpm;
     }
 
+    /** Kept for existing callers; table mode has no far-X RPM boost. */
     public boolean isFarXBoostActive() {
-        return farXBoostActive;
+        return false;
     }
 
     public void updateControl(double now, double hiveDistanceCm) {
@@ -168,38 +163,20 @@ public final class Shooter extends SubsystemBase {
         double dt = Math.max(elapsed, ShooterConstants.MIN_CONTROL_DT_SECONDS);
         lastTime = now;
         if (distanceRpmEnabled) {
-            if (Double.isFinite(targetDeltaXInches)) {
-                double absDeltaX = Math.abs(targetDeltaXInches);
-                double halfBand = ShooterConstants.FAR_X_HYSTERESIS_INCHES / 2.0;
-                if (!farXBoostInitialized) {
-                    farXBoostActive = absDeltaX > ShooterConstants.FAR_X_THRESHOLD_INCHES;
-                    farXBoostInitialized = true;
-                } else if (!farXBoostActive
-                        && absDeltaX > ShooterConstants.FAR_X_THRESHOLD_INCHES + halfBand) {
-                    farXBoostActive = true;
-                } else if (farXBoostActive
-                        && absDeltaX < ShooterConstants.FAR_X_THRESHOLD_INCHES - halfBand) {
-                    farXBoostActive = false;
-                }
+            double[][] points = validatedShotPoints();
+            if (points == null) {
+                targetRpm = requestedRpm = 0;
+                distanceTarget.reset(0);
+                resetFeedback();
+                stop();
+                return;
             }
-            boolean inFixedYZone = Double.isFinite(robotYInches)
-                    && robotYInches >= ShooterConstants.FIXED_Y_MIN_INCHES
-                    && robotYInches <= ShooterConstants.FIXED_Y_MAX_INCHES;
-            if (inFixedYZone) {
-                lastDistanceBaseRpm = ShooterConstants.FIXED_Y_ZONE_RPM;
-                requestedRpm = ShooterConstants.FIXED_Y_ZONE_RPM;
-            } else {
-                if (Double.isFinite(hiveDistanceCm) && hiveDistanceCm >= 0) {
-                    double curveRpm = rpmForDistance(hiveDistanceCm);
-                    if (farXBoostActive) {
-                        curveRpm += ShooterConstants.FAR_X_RPM_BOOST;
-                    }
-                    lastDistanceBaseRpm = curveRpm;
-                }
-                // A brief loss of distance must not bounce between the curve and the fixed target.
-                double baseRpm = Double.isFinite(lastDistanceBaseRpm) ? lastDistanceBaseRpm : fixedRpm;
-                requestedRpm = Range.clip(baseRpm + rpmTrim, ShooterConstants.MIN_RPM, ShooterConstants.MAX_RPM);
+            if (Double.isFinite(hiveDistanceCm) && hiveDistanceCm >= 0) {
+                lastDistanceBaseRpm = rpmForDistance(hiveDistanceCm, points);
             }
+            // A brief loss of distance holds the last table value, or the fixed target initially.
+            double baseRpm = Double.isFinite(lastDistanceBaseRpm) ? lastDistanceBaseRpm : fixedRpm;
+            requestedRpm = Range.clip(baseRpm + rpmTrim, ShooterConstants.MIN_RPM, ShooterConstants.MAX_RPM);
             targetRpm = distanceTarget.update(requestedRpm, elapsed);
         } else {
             targetRpm = requestedRpm = fixedRpm;
@@ -391,15 +368,30 @@ public final class Shooter extends SubsystemBase {
         resetFeedback();
     }
 
-    /** The fitted target RPM, held at the curve endpoints outside the measured range. */
-    private static double rpmForDistance(double distanceCm) {
-        double clampedCm = Range.clip(distanceCm, ShooterConstants.DISTANCE_RPM_MIN_CM,
-                ShooterConstants.DISTANCE_RPM_MAX_CM);
-        double centeredCm = clampedCm - ShooterConstants.DISTANCE_RPM_CENTER_CM;
-        return ShooterConstants.DISTANCE_RPM_OFFSET
-                + ShooterConstants.DISTANCE_RPM_LINEAR_COEFFICIENT * centeredCm
-                + ShooterConstants.DISTANCE_RPM_HYPOT_COEFFICIENT
-                        * Math.hypot(centeredCm, ShooterConstants.DISTANCE_RPM_ROUNDING_CM);
+    private static double[][] validatedShotPoints() {
+        double[][] points = ShooterConstants.shotPoints;
+        if (points == null || points.length != 8) return null;
+        for (int i = 0; i < points.length; i++) {
+            double[] point = points[i];
+            if (point == null || point.length != 2
+                    || !Double.isFinite(point[0]) || point[0] <= 0
+                    || !Double.isFinite(point[1]) || point[1] <= ShooterConstants.MIN_RPM
+                    || point[1] > ShooterConstants.MAX_RPM
+                    || (i > 0 && point[0] <= points[i - 1][0])) return null;
+        }
+        return points;
+    }
+
+    /** Linear interpolation between measured points; hold the endpoint outside the table. */
+    private static double rpmForDistance(double distanceCm, double[][] points) {
+        if (distanceCm <= points[0][0]) return points[0][1];
+        for (int i = 1; i < points.length; i++) {
+            if (distanceCm <= points[i][0]) {
+                double fraction = (distanceCm - points[i - 1][0]) / (points[i][0] - points[i - 1][0]);
+                return points[i - 1][1] + fraction * (points[i][1] - points[i - 1][1]);
+            }
+        }
+        return points[points.length - 1][1];
     }
 
     /**
@@ -485,9 +477,9 @@ public final class Shooter extends SubsystemBase {
         telemetry.addData("飞轮开关 (A/叉)", flywheelEnabled ? "开启" : "关闭");
         telemetry.addData("Shooter 目标 RPM", "%.0f", targetRpm);
         if (distanceRpmEnabled) {
-            // The D-pad ← / → offset added to the fitted distance curve.
+            // The D-pad left/right offset added to the interpolated shooting-table RPM.
             telemetry.addData("Shooter RPM 微调", "%+.0f", rpmTrim);
-            telemetry.addData("距离曲线原始 / 平滑目标 RPM", "%.0f / %.0f", requestedRpm, targetRpm);
+            telemetry.addData("射击表原始 / 平滑目标 RPM", "%.0f / %.0f", requestedRpm, targetRpm);
         }
         telemetry.addData("Shooter 实际 RPM", "%.0f", filteredRpm);
         telemetry.addData("Shooter 功率", "%.3f", power);
@@ -517,7 +509,7 @@ public final class Shooter extends SubsystemBase {
     }
 
     public void addTuningTelemetry(Telemetry telemetry) {
-        String rpmMode = distanceRpmEnabled ? "按距离曲线" : "固定 RPM";
+        String rpmMode = distanceRpmEnabled ? "按射击表" : "固定 RPM";
         telemetry.addData("飞轮模式", manual ? "手动功率" : "PIDF / " + rpmMode);
         telemetry.addData("手动设定功率", "%.3f", manualPower);
         telemetry.addData("当前选择", selectedGain.name());

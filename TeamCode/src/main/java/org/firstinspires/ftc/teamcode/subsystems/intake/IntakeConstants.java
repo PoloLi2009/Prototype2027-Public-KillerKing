@@ -21,16 +21,12 @@ public final class IntakeConstants {
     public static final double LIFT_MIN = 0.2;
     public static final double LIFT_MAX = 0.8;
 
-    // Motor power magnitudes for intake, firing and reverse. FEED_MOTOR_POWER is the feed / channel
-    // motor in the TeleOp (intake, firing, reverse) and in autonomous pickups.
+    // Motor power magnitudes for intake/reverse and autonomous pickups.
     public static final double INTAKE_MOTOR_POWER = 1.0;
     public static final double FEED_MOTOR_POWER = 0.8;
-    // Intake and feed / channel motors while the TeleOp fires (RT held, gate open), 2026-11-27 (user;
-    // channel 0.8 -> 0.75 on 2026-12-16).
-    // Intake and reverse keep INTAKE_MOTOR_POWER / FEED_MOTOR_POWER.
-    public static final double FIRE_INTAKE_MOTOR_POWER = 0.6;
-    public static final double FIRE_FEED_MOTOR_POWER = 0.75;
-    // Feed / channel motor while the stable autonomous routines fire a volley (slower than TeleOp).
-    public static final double AUTO_FIRE_FEED_MOTOR_POWER = 0.6;
+    // Intake and feed share one firing power in every mode, including far-X shots and tuning.
+    public static final double FIRE_FEED_MOTOR_POWER = 0.9;
+    public static final double FIRE_INTAKE_MOTOR_POWER = FIRE_FEED_MOTOR_POWER;
+    public static final double AUTO_FIRE_FEED_MOTOR_POWER = FIRE_FEED_MOTOR_POWER;
     public static final double TRIGGER_DEADZONE = 0.01;
 }

@@ -75,8 +75,7 @@ public abstract class TwoTipsAuto extends CommandOpMode {
     static final long RPM_STABLE_MS = 100;
 
     static final long GATE_PRE_OPEN_MS = Math.round(GateConstants.PRE_OPEN_SECONDS * 1000);
-    // Volleys feed at IntakeConstants.AUTO_FIRE_FEED_MOTOR_POWER (0.6). The feed time was 900 ms at
-    // the TeleOp's 0.8 and is scaled by 0.8 / 0.6 so all 4 balls still leave; trim it from tests.
+    // Volleys use the shared 1.0 firing feed power; retain the existing feed window.
     static final long VOLLEY_MS = 1200;
     static final long SHOT_READY_TIMEOUT_MS = 1500;
     // The flywheel starts from rest at START, so the preload volley waits longer before it fires on
@@ -704,7 +703,7 @@ public abstract class TwoTipsAuto extends CommandOpMode {
                     phaseStartMs = now;
                 }
             } else if (phase == 1 && now - phaseStartMs >= GATE_PRE_OPEN_MS) {
-                intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.AUTO_FIRE_FEED_MOTOR_POWER);
+                intake.setPowers(IntakeConstants.FIRE_INTAKE_MOTOR_POWER, IntakeConstants.AUTO_FIRE_FEED_MOTOR_POWER);
                 phase = 2;
                 phaseStartMs = now;
                 shotStatus = "feeding";

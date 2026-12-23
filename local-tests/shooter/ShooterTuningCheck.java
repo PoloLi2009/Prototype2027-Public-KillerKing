@@ -23,12 +23,12 @@ public final class ShooterTuningCheck {
  static void ok(boolean condition,String message){checks++;if(!condition)throw new AssertionError(message);}
  static void close(double a,double b,String message){ok(Double.isFinite(a)&&Math.abs(a-b)<1e-6,message+": "+a+" != "+b);}
  static class Motor implements InvocationHandler {
-  double rpm=1000,power;DcMotor.RunMode mode;
+  double rpm=1000,power,maxAbsPower;DcMotor.RunMode mode;
   DcMotorEx proxy(){return (DcMotorEx)Proxy.newProxyInstance(DcMotorEx.class.getClassLoader(),new Class<?>[]{DcMotorEx.class},this);}
   public Object invoke(Object obj,Method m,Object[] a){
    switch(m.getName()){
     case "getVelocity":return rpm*ShooterConstants.TICKS_PER_REVOLUTION/60;
-    case "setPower":power=(Double)a[0];return null;
+    case "setPower":power=(Double)a[0];maxAbsPower=Math.max(maxAbsPower,Math.abs(power));return null;
     case "setMode":mode=(DcMotor.RunMode)a[0];return null;
     default:return null;
    }
@@ -85,24 +85,42 @@ public final class ShooterTuningCheck {
   return shown[0];
  }
  static double distanceRpm(Shooter shooter,double cm){time+=.02;shooter.updateControl(time,cm);return shooter.getRequestedRpm();}
- /** TeleOp distance mode: the target follows the curve fitted to ten measured shots on 2026-12-18. */
- static void distanceCurveCheck(){
+ /** Exact raw points, linear interpolation, endpoint clamping and rejection of invalid tables. */
+ static void distanceTableCheck(){
   Shooter shooter=new Rig().shooter;shooter.setTargetRpm(3375);shooter.toggleDistanceRpm();
-  double[][] shots={{86.7,3450},{102.9,3350},{114.2,3385},{125.1,3415},{130.9,3435},
-                    {141.6,3510},{153.5,3550},{160.1,3575},{168,3590},{178.4,3625}};
-  for(double[] shot:shots){
-   double difference=shot[1]-distanceRpm(shooter,shot[0]);
-   ok(Math.abs(difference)<20,"distance curve near the shot at "+shot[0]+" cm: "+difference);
+  double[][] shots=Arrays.stream(ShooterConstants.shotPoints).map(double[]::clone).toArray(double[][]::new);
+  ok(ShooterConstants.shotPoints.length==8,"one eight-point RPM table");
+  close(XpjShooterTuner.lowTestRpm,3300,"autotuner low target matches raw table minimum");
+  close(XpjShooterTuner.highTestRpm,3925,"autotuner high target matches raw table maximum");
+  for(double[] shot:shots)close(distanceRpm(shooter,shot[0]),shot[1],"raw shooting point at "+shot[0]);
+  for(int i=1;i<shots.length;i++)close(distanceRpm(shooter,(shots[i-1][0]+shots[i][0])/2),
+    (shots[i-1][1]+shots[i][1])/2,"linear interpolation on segment "+i);
+  close(distanceRpm(shooter,60),shots[0][1],"below measured range holds first point");
+  close(distanceRpm(shooter,250),shots[shots.length-1][1],"above measured range holds last point");
+  double plain=distanceRpm(shooter,140);
+  ok(shooter.getPower()>0,"valid eight-point table enables match distance-mode flywheel power");
+  shooter.adjustRpm(1);
+  close(distanceRpm(shooter,140),plain+ShooterConstants.RPM_STEP,"trim is added to the table");
+  shooter.adjustRpm(-1);double lastValid=distanceRpm(shooter,140);close(distanceRpm(shooter,Double.NaN),lastValid,"lost distance holds last table value");
+  for(double x:new double[]{0,100})for(double y:new double[]{40,72,110}){
+   time+=.02;shooter.updateControl(time,140,x,y);close(shooter.getRequestedRpm(),plain,"table has no far-X or fixed-Y RPM override");
   }
-  double low=distanceRpm(shooter,101.35);
-  close(low,3349.032117225736,"fitted minimum");
-  ok(distanceRpm(shooter,95)>low && distanceRpm(shooter,110)>low,"curve falls then rises near the minimum");
-  close(distanceRpm(shooter,125),3425.198505164108,"fitted RPM at a typical match distance");
-  close(distanceRpm(shooter,60),distanceRpm(shooter,86.7),"nearer than measured holds the near end");
-  close(distanceRpm(shooter,250),distanceRpm(shooter,178.4),"farther than measured holds the far end");
-  double plain=distanceRpm(shooter,140);shooter.adjustRpm(1);
-  close(distanceRpm(shooter,140),plain+ShooterConstants.RPM_STEP,"gamepad trim is added to the curve");
-  shooter.adjustRpm(-1);double lastValid=distanceRpm(shooter,140);close(distanceRpm(shooter,Double.NaN),lastValid,"lost distance holds the last valid curve value");
+  double[][] saved=ShooterConstants.shotPoints;
+  try {
+   for(int defect=0;defect<6;defect++){
+    double[][] invalid=Arrays.stream(saved).map(double[]::clone).toArray(double[][]::new);
+    if(defect==0)invalid=Arrays.copyOf(invalid,9);
+    if(defect==1)invalid[2][0]=invalid[1][0];
+    if(defect==2)invalid[2][1]=Double.NaN;
+    if(defect==3)invalid[2]=null;
+    if(defect==4)invalid[2][1]=7000;
+    if(defect==5)invalid=null;
+    ShooterConstants.shotPoints=invalid;
+    time+=.02;shooter.updateControl(time,140);
+    close(shooter.getPower(),0,"invalid table stops flywheel: "+defect);
+   }
+  } finally {ShooterConstants.shotPoints=saved;}
+  close(distanceRpm(shooter,140),plain,"corrected table resumes distance control");
  }
  static void targetShapingCheck(){
   DistanceRpmTarget target=new DistanceRpmTarget();target.reset(3400);
@@ -177,7 +195,44 @@ public final class ShooterTuningCheck {
   webEdit("P","0.0001");time+=.02;command.execute();close(follower.power,.7,"web P edit changes motor power while running");ok("0.000100 / 0.000000 / 0.000000 / 0.000300".equals(phoneGains(shooter)),"phone follows the web P edit");
   time=start;
  }
+ static class ManualPid extends ShooterPID {
+  @Override public double getRuntime(){return ShooterTuningCheck.time;}
+ }
+ static void manualPidCheck(){
+  double[] saved={ShooterDashboardConstants.P,ShooterDashboardConstants.I,ShooterDashboardConstants.D,ShooterDashboardConstants.F,ShooterDashboardConstants.TARGET_RPM};
+  ManualPid op=new ManualPid();
+  Motor encoder=new Motor(),follower=new Motor(),intake=new Motor(),feed=new Motor();
+  Map<String,Object> devices=new HashMap<>();devices.put("00",encoder.proxy());devices.put("01",follower.proxy());devices.put("03",intake.proxy());devices.put("02",feed.proxy());
+  for(String name:new String[]{"0","1","2","3"})devices.put(name,new Motor().proxy());
+  for(String name:new String[]{"s0","s00","s1","s2","s01"})devices.put(name,servo());
+  devices.put("imu",Proxy.newProxyInstance(IMU.class.getClassLoader(),new Class<?>[]{IMU.class},(o,m,a)->{
+   if(m.getName().equals("initialize"))return true;
+   if(m.getName().equals("getRobotYawPitchRollAngles"))return new org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles(org.firstinspires.ftc.robotcore.external.navigation.AngleUnit.DEGREES,0,0,0,0);
+   return null;
+  }));
+  op.hardwareMap=new HardwareMap(devices);op.gamepad1=new Gamepad();
+  op.telemetry=(Telemetry)Proxy.newProxyInstance(Telemetry.class.getClassLoader(),new Class<?>[]{Telemetry.class},(o,m,a)->m.getReturnType()==boolean.class?false:null);
+  try {
+   time=0;ShooterDashboardConstants.P=0;ShooterDashboardConstants.I=0;ShooterDashboardConstants.D=0;ShooterDashboardConstants.F=.0002;ShooterDashboardConstants.TARGET_RPM=3375;
+   op.init();op.start();op.loop();
+   close(encoder.maxAbsPower,0,"manual PID never pulses flywheel without RT");
+   op.gamepad1.right_trigger=1;time=.02;op.loop();close(feed.power,0,"manual PID preserves gate pre-open delay");
+   time=.121;op.loop();close(intake.power,1,"manual PID firing intake");close(feed.power,1,"manual PID firing feed");
+   ok(encoder.power<0&&follower.power>0,"manual PID uses KillerKing flywheel directions");
+   encoder.maxAbsPower=0;op.gamepad1.b=true;time=.14;op.loop();close(encoder.maxAbsPower,0,"B stops without a transient flywheel pulse");close(feed.power,0,"B stops feed");
+   op.gamepad1.b=false;time=.16;op.loop();close(follower.power,0,"B remains latched with RT held");
+   op.gamepad1.right_trigger=0;time=.18;op.loop();op.gamepad1.right_trigger=1;time=.2;op.loop();time=.31;op.loop();close(feed.power,1,"RT release permits a fresh shooting request");
+   encoder.maxAbsPower=0;op.gamepad1.right_trigger=0;time=.32;op.loop();close(encoder.maxAbsPower,0,"RT release never pulses the flywheel");close(feed.power,0,"RT release stops feeding");
+   op.gamepad1.dpad_up=true;time=.34;op.loop();close(ShooterDashboardConstants.TARGET_RPM,3400,"up adds 25 RPM");time=.36;op.loop();close(ShooterDashboardConstants.TARGET_RPM,3400,"holding up does not repeat RPM steps");
+   op.gamepad1.dpad_up=false;op.gamepad1.dpad_down=true;time=.38;op.loop();close(ShooterDashboardConstants.TARGET_RPM,3375,"down subtracts 25 RPM");
+   op.gamepad1.right_trigger=1;ShooterDashboardConstants.F=Double.NaN;encoder.maxAbsPower=0;time=.4;op.loop();close(encoder.maxAbsPower,0,"invalid PIDF never pulses flywheel");close(feed.power,0,"invalid PIDF blocks feeding");
+  } finally {
+   op.stop();ShooterDashboardConstants.P=saved[0];ShooterDashboardConstants.I=saved[1];ShooterDashboardConstants.D=saved[2];ShooterDashboardConstants.F=saved[3];ShooterDashboardConstants.TARGET_RPM=saved[4];time=0;
+  }
+  close(encoder.power,0,"manual PID STOP zeroes flywheel");close(intake.power,0,"manual PID STOP zeroes intake");close(feed.power,0,"manual PID STOP zeroes feed");
+ }
  public static void main(String[]args)throws Exception{
+  manualPidCheck();
   Motor encoder=new Motor(),follower=new Motor();Shooter shooter=new Shooter(new HardwareMap(Map.of("00",encoder.proxy(),"01",follower.proxy())));
   ok(encoder.mode==DcMotor.RunMode.RUN_WITHOUT_ENCODER,"uses software encoder-feedback PIDF");
   ShooterDashboardConstants.TARGET_RPM=2000;ShooterDashboardConstants.P=0;ShooterDashboardConstants.I=0;ShooterDashboardConstants.D=0;ShooterDashboardConstants.F=.0001;
@@ -202,7 +257,7 @@ public final class ShooterTuningCheck {
   feedShotCountCheck();
   port01EncoderCheck();
   webEditCheck();
-  distanceCurveCheck();
+  distanceTableCheck();
   targetShapingCheck();
   ShooterLiveTuningConstants.TARGET_RPM=2000;ShooterDashboardConstants.P=.0011;ShooterDashboardConstants.F=.00021;ShooterTuningSession.Settings captured=ShooterTuningSession.Settings.capture();close(captured.p,.0011,"tuner baseline P is the shared P");close(captured.f,.00021,"tuner baseline F is the shared F");
 
@@ -233,7 +288,7 @@ public final class ShooterTuningCheck {
   r.gp.left_trigger=1;r.tick(2000);close(r.intake.getIntakePower(),1,"LT loads real intake");close(r.intake.getFeedPower(),.8,"LT loads channel");ok(!r.gate.isOpen(),"loading keeps gate closed");
   r.gp.left_bumper=true;r.tick(2000);close(r.intake.getIntakePower(),-1,"LB wins simultaneous LT to eject");close(r.intake.getFeedPower(),-.8,"ejection reverses channel");r.gp.left_trigger=0;r.gp.left_bumper=false;r.tick(2000);close(r.intake.getFeedPower(),0,"release stops loading");
   r.pressA();ok(r.command.getState()==ShooterLiveTuningCommand.State.SETTLING&&!r.gate.isOpen(),"A waits for measured stable RPM");r.until(ShooterLiveTuningCommand.State.PREOPEN);ok(r.gate.isOpen(),"gate opens after ready hold");close(r.intake.getFeedPower(),0,"no feed before gate has opened");
-  for(int i=0;i<4;i++)r.tick(2000);close(r.intake.getFeedPower(),0,"mechanical 100ms gate delay retained");r.until(ShooterLiveTuningCommand.State.FIRING);close(r.intake.getIntakePower(),.6,"real firing intake power");close(r.intake.getFeedPower(),.75,"real firing channel power");
+  for(int i=0;i<4;i++)r.tick(2000);close(r.intake.getFeedPower(),0,"mechanical 100ms gate delay retained");r.until(ShooterLiveTuningCommand.State.FIRING);close(r.intake.getIntakePower(),1.0,"real firing intake power");close(r.intake.getFeedPower(),1.0,"real firing channel power");
   r.gp.left_bumper=true;r.tick(1800);ok(r.command.getState()==ShooterLiveTuningCommand.State.LOADING&&!r.gate.isOpen(),"LB cancels active round and closes gate");close(r.intake.getFeedPower(),-.8,"LB ejects immediately after cancellation");ok(r.command.getSession().current().count()==0,"cancelled round cannot count");r.gp.left_bumper=false;r.tick(2000);
   r.volley(0);ok(r.command.getLastResult()!=null&&!r.command.getLastResult().valid,"empty real firing rejected");ok(r.command.getSession().current().index==0&&r.command.getSession().current().count()==0,"empty round retries current candidate");
   for(int i=0;i<10;i++){int index=r.command.getSession().current().index;r.volley(index==2?100:180);ok(r.command.getLastResult().valid,"loaded real volley accepted "+i);}

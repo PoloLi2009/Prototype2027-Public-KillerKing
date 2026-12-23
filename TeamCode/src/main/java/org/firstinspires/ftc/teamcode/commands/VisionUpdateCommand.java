@@ -88,7 +88,8 @@ public final class VisionUpdateCommand extends CommandBase {
         telemetry.addData("视觉校准", calibration.getStatus());
         telemetry.addData("自动校准差值 cm / 航向 / 瞄准", "%.1f cm / %+.1f° / %.1f°",
                 calibration.getPositionErrorCm(), calibration.getHeadingErrorDegrees(), calibration.getAimErrorDegrees());
-        telemetry.addData("自动校准周期", "每 %.1f s（射球期间严格禁用）", VisionConstants.calibrationIntervalSeconds);
+        telemetry.addData("自动校准冷却", "%.1f s / %d consistent frames / disabled while shooting",
+                VisionConstants.calibrationIntervalSeconds, VisionConstants.calibrationFrames);
         telemetry.addData("Pinpoint 视觉改写次数", pinpoint.getRewriteCount());
         if (turret.hasAnalogFeedback() && Double.isFinite(turret.getLastAnalogVoltage())) {
             telemetry.addData("曝光时云台补偿", "Analog 实测 %+.1f° (%.3f V)；中位朝车右",

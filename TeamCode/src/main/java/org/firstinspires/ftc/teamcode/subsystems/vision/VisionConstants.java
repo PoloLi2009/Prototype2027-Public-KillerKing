@@ -14,11 +14,9 @@ public final class VisionConstants {
     public static final double minimumHiveAimTiltDegrees = 5;
     public static final double maximumHiveTiltDegrees = 35, robotLevelToleranceDegrees = 10;
 
-    // Source Vision's STABLE_ODOMETRY policy, independent of the firing command.
+    // Public's STABLE_ODOMETRY policy, without its chassis-speed or low-speed exposure gates.
     public static final int calibrationFrames = 3;
-    public static final double calibrationIntervalSeconds = 2.0;
-    public static final double maxCalibrationSpeedCmPerSecond = 10;
-    public static final double maxCalibrationTurnDegreesPerSecond = 5;
+    public static final double calibrationIntervalSeconds = 0.3;
     public static final double positionDriftCm = 10, headingDriftDegrees = 15, aimDriftDegrees = 2;
     public static final double maxCorrectionSpreadCm = 3, maxCorrectionSpreadDegrees = 2;
     public static final double forcedRequestTimeoutSeconds = 1;
