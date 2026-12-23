@@ -52,9 +52,9 @@ public final class VisionPortCheck {
         Field f=TelemetryPacket.class.getDeclaredField("data"); f.setAccessible(true); return (Map<String,String>)f.get(p);
     }
     private static Pose2D thresholdCycle(Pose2D od, Pose2D visual) {
-        VisionCalibration calibration=new VisionCalibration();calibration.update(0,od,null,null,0,0,false,false,true);
+        VisionCalibration calibration=new VisionCalibration();calibration.update(0,od,null,null,0,0,false,false,Alliance.BLUE, null);
         Pose2D correction=null;
-        for(int i=0;i<3;i++)correction=calibration.update(.1+i*.03,od,visual,frame(.09+i*.03,0,0,0),0,0,false,false,true);
+        for(int i=0;i<3;i++)correction=calibration.update(.1+i*.03,od,visual,frame(.09+i*.03,0,0,0),0,0,false,false,Alliance.BLUE, null);
         return correction;
     }
     public static void main(String[] args)throws Exception {
@@ -88,38 +88,38 @@ public final class VisionPortCheck {
 
         var c = new VisionCalibration();
         Pose2D visual = pose(90, 72, 0);
-        check(c.update(1.0, od, visual, frame(0.99, 0, 0, 0), 30, 20, true, false, true) == null,
+        check(c.update(1.0, od, visual, frame(0.99, 0, 0, 0), 30, 20, true, false, Alliance.BLUE, null) == null,
                 "shooting (RT held) strictly blocks calibration");
-        check(c.update(1.1, od, visual, frame(1.09, 0, 0, 0), 30, 20, true, true, true) == null,
+        check(c.update(1.1, od, visual, frame(1.09, 0, 0, 0), 30, 20, true, true, Alliance.BLUE, null) == null,
                 "shooting (feeding) strictly blocks calibration");
         c.force(1.2);
-        check(c.update(1.21, od, visual, frame(1.20, 0, 0, 0), 30, 20, true, true, true) == null,
+        check(c.update(1.21, od, visual, frame(1.20, 0, 0, 0), 30, 20, true, true, Alliance.BLUE, null) == null,
                 "manual B is strictly blocked while shooting");
-        var corrected = c.update(1.5, od, visual, frame(1.49, 0, 0, 0), 30, 20, false, false, true);
+        var corrected = c.update(1.5, od, visual, frame(1.49, 0, 0, 0), 30, 20, false, false, Alliance.BLUE, null);
         check(corrected == visual, "first valid non-shooting frame calibrates immediately even while moving");
         c.markApplied(1.5, 1.49);
-        check(c.update(1.51, od, visual, frame(1.49, 0, 0, 0), 0, 0, false, false, true) == null,
+        check(c.update(1.51, od, visual, frame(1.49, 0, 0, 0), 0, 0, false, false, Alliance.BLUE, null) == null,
                 "physical frame only applied once");
-        check(c.update(3.49, od, visual, frame(3.48, 0, 0, 0), 0, 0, false, false, true) == null,
+        check(c.update(3.49, od, visual, frame(3.48, 0, 0, 0), 0, 0, false, false, Alliance.BLUE, null) == null,
                 "periodic calibration waits until 2.0s elapsed");
-        check(c.update(3.50, od, visual, frame(3.49, 0, 0, 0), 40, 25, true, false, true) == null,
+        check(c.update(3.50, od, visual, frame(3.49, 0, 0, 0), 40, 25, true, false, Alliance.BLUE, null) == null,
                 "periodic calibration is strictly blocked at 2.0s if shooting");
-        check(c.update(3.55, od, visual, frame(3.54, 0, 0, 0), 40, 25, false, false, true) == visual,
+        check(c.update(3.55, od, visual, frame(3.54, 0, 0, 0), 40, 25, false, false, Alliance.BLUE, null) == visual,
                 "periodic calibration triggers at/after 2.0s when not shooting");
         c.markApplied(3.55, 3.54);
-        check(c.update(6.00, od, visual, frame(3.54, 0, 0, 0), 0, 0, false, false, true) == null,
+        check(c.update(6.00, od, visual, frame(3.54, 0, 0, 0), 0, 0, false, false, Alliance.BLUE, null) == null,
                 "same physical frame cannot be applied again even after 2.0s");
         c.force(4.0);
-        check(c.update(4.05, od, visual, frame(4.04, 0, 0, 0), 99, 99, false, false, true) == visual,
+        check(c.update(4.05, od, visual, frame(4.04, 0, 0, 0), 99, 99, false, false, Alliance.BLUE, null) == visual,
                 "manual B bypasses 2.0s periodic interval when not shooting");
         c.markApplied(4.05, 4.04);
         c.force(4.5);
-        c.update(5.6, od, null, null, 0, 0, false, false, true);
-        check(c.update(5.7, od, visual, frame(5.69, 0, 0, 0), 0, 0, false, false, true) == null,
+        c.update(5.6, od, null, null, 0, 0, false, false, Alliance.BLUE, null);
+        check(c.update(5.7, od, visual, frame(5.69, 0, 0, 0), 0, 0, false, false, Alliance.BLUE, null) == null,
                 "B timeout prevents a late forced rewrite within 2.0s periodic interval");
         Pose2D center = pose(72, 72, 0);
         c = new VisionCalibration();
-        c.update(0.1, pose(72, 71.99, 0), pose(72, 72.01, 0), frame(0.09, 0, 0, 0), 0, 0, false, false, true);
+        c.update(0.1, pose(72, 71.99, 0), pose(72, 72.01, 0), frame(0.09, 0, 0, 0), 0, 0, false, false, Alliance.BLUE, null);
         check(c.getAimErrorDegrees() < 0.1, "CELL boundary cannot create a false aim-angle jump");
 
         LLResult result=new LLResult();result.pose=raw(30,12,0,0);Limelight3A camera=new Limelight3A();camera.latest=result;
@@ -145,13 +145,66 @@ public final class VisionPortCheck {
             double robotX=blue?124:20, yaw=blue?-90:90;
             for(double robotY:new double[]{46,71.99,72,98}) {
                 Pose2D robot=pose(robotX,robotY,yaw);
-                TurretAimCommand aim=new TurretAimCommand(()->robot,()->blue,turret);
+                TurretAimCommand aim=new TurretAimCommand(()->robot,blue ? Alliance.BLUE : Alliance.RED,()->null,turret);
                 aim.execute();
-                double tx = blue ? (robotX > 72 && robotY > 72 ? 82.5 : 84) : 60;
-                double dx = tx - robotX, dy = (robotY < 72 ? 57 : 87) - robotY;
+                double tx = blue ? 84.758359 : 59.258359;
+                double dx = tx - robotX, dy = (robotY < 72 ? 55.549671 : 88.450329) - robotY;
                 close(aim.getTargetDistanceCm(),Math.hypot(dx,dy)*2.54,"new Hive range");
                 close(turret.getOffsetDegrees(),wrap(Math.toDegrees(Math.atan2(dy,dx))-yaw+90),"new Hive bearing");
             }
+        }
+        // Drive both alliance selection paths from physical MT1 poses and check loss across midfield.
+        for (Alliance alliance : Alliance.values()) {
+            boolean blue = alliance == Alliance.BLUE;
+            LLResult hiveResult = new LLResult();
+            hiveResult.pipeline = blue ? 0 : 1;
+            hiveResult.id = blue ? 38 : 34;
+            hiveResult.latency = 0;
+            Limelight3A hiveCamera = new Limelight3A();
+            hiveCamera.latest = hiveResult;
+            Vision hiveVision = new Vision(new HardwareMap(Map.of("limelight", hiveCamera)), alliance);
+            Pose2D[] robot = {pose(72, 95, 0)};
+            TurretAimCommand aim = new TurretAimCommand(() -> robot[0], alliance,
+                    hiveVision::getLastRaisedCell, turret);
+            CellCluster audience = blue ? CellCluster.BLUE_AUDIENCE : CellCluster.RED_AUDIENCE;
+            CellCluster scoring = blue ? CellCluster.BLUE_OPPOSITE_AUDIENCE : CellCluster.RED_OPPOSITE_AUDIENCE;
+
+            aim.execute();
+            check(aim.getTargetCell() == scoring, "initial no-vision target uses robot side");
+            robot[0] = pose(72, 42, 0);
+            aim.execute();
+            check(aim.getTargetCell() == scoring, "initial side holds until vision qualifies");
+
+            hiveResult.pose = raw(30, 12, 0, 30);
+            hiveVision.periodic();
+            aim.execute();
+            check(aim.getTargetCell() == audience, "negative HIVE angle raises audience side on " + alliance);
+
+            hiveResult.valid = false;
+            hiveVision.periodic();
+            robot[0] = pose(72, 42, 0);
+            aim.execute();
+            robot[0] = pose(72, 95, 0);
+            aim.execute();
+            check(hiveVision.getObservation() == null && aim.getTargetCell() == audience,
+                    "lost tags keep last raised side across midfield on " + alliance);
+
+            hiveResult.valid = true;
+            hiveResult.timestamp++;
+            hiveResult.pose = raw(30, 12, 0, -2);
+            hiveVision.periodic();
+            aim.execute();
+            check(hiveVision.getObservation() != null && aim.getTargetCell() == audience,
+                    "near-horizontal HIVE holds last target during the flip");
+
+            hiveResult.timestamp++;
+            hiveResult.pose = raw(30, 12, 0, -30);
+            hiveVision.periodic();
+            aim.execute();
+            check(aim.getTargetCell() == scoring, "positive HIVE angle raises scoring side on " + alliance);
+            close(aim.getTargetDistanceCm(), 2.54 * Math.hypot(
+                    (blue ? 84.758359 : 59.258359) - 72, 88.450329 - 95), "flipped target distance");
+            hiveVision.stop();
         }
         turret.setOffsetDegrees(0);
         v=new Vision(hw,Alliance.BLUE);result.timestamp=3;result.valid=false;final int[] callbacks={0};List<TelemetryPacket>packets=new ArrayList<>();

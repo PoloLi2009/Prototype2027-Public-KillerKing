@@ -6,7 +6,7 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
-import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants;
+import org.firstinspires.ftc.teamcode.subsystems.vision.CellCluster;
 
 public final class HiveLights extends SubsystemBase {
     private final Servo firstLight;
@@ -25,7 +25,7 @@ public final class HiveLights extends SubsystemBase {
      * range; green inside the shooting range when the turret is on target; yellow inside the
      * shooting range while the turret is not yet on target.
      */
-    public void showDistance(Pose2d rawOdometry, boolean blueAlliance, boolean turretDeadZone,
+    public void showDistance(Pose2d rawOdometry, CellCluster targetCell, boolean turretDeadZone,
                              boolean turretOnTarget) {
         if (showAlignmentFlash()) return;
         if (turretDeadZone) {
@@ -33,14 +33,11 @@ public final class HiveLights extends SubsystemBase {
             return;
         }
         double distanceCm = Double.NaN;
-        if (rawOdometry != null) {
+        if (rawOdometry != null && targetCell != null) {
             double x = DistanceUnit.INCH.fromMeters(rawOdometry.getX());
             double y = DistanceUnit.INCH.fromMeters(rawOdometry.getY());
-            double targetX = blueAlliance
-                    ? TurretConstants.BLUE_TARGET_X_INCHES : TurretConstants.RED_TARGET_X_INCHES;
-            double targetY = y < TurretConstants.SWITCH_Y_INCHES
-                    ? TurretConstants.LOW_TARGET_Y_INCHES : TurretConstants.HIGH_TARGET_Y_INCHES;
-            distanceCm = DistanceUnit.CM.fromInches(Math.hypot(targetX - x, targetY - y));
+            distanceCm = DistanceUnit.CM.fromInches(Math.hypot(
+                    targetCell.getTargetXInches() - x, targetCell.getTargetYInches() - y));
         }
         boolean inRange = distanceCm >= HiveLightsConstants.MIN_GREEN_DISTANCE_CM
                 && distanceCm <= HiveLightsConstants.MAX_GREEN_DISTANCE_CM;

@@ -8,6 +8,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.subsystems.pinpoint.Pinpoint;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants;
+import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Vision;
 import org.firstinspires.ftc.teamcode.subsystems.vision.VisionConstants;
 import org.firstinspires.ftc.teamcode.subsystems.vision.VisionCalibration;
@@ -59,7 +60,7 @@ public final class VisionUpdateCommand extends CommandBase {
         boolean rt = firing.getAsBoolean();
         Pose2D correction = calibration.update(now, before, visualNow, observation,
                 pinpoint.getSpeedMetersPerSecond() * 100, pinpoint.getTurnDegreesPerSecond(), rt,
-                rt && feedingShot.getAsBoolean(), vision.isBlueAlliance());
+                rt && feedingShot.getAsBoolean(), vision.getAlliance(), vision.getLastRaisedCell());
         if (correction != null && pinpoint.applyVisionPose(correction)) {
             history.rebase(before, pinpoint.getPose());
             calibration.markApplied(now, observation.timestamp);
@@ -82,7 +83,7 @@ public final class VisionUpdateCommand extends CommandBase {
     public void addTelemetry(Telemetry telemetry) {
         pinpoint.addTelemetry(telemetry);
         telemetry.addData("Vision source", "pengjinDaniel Overturn");
-        telemetry.addData("Limelight", "%s P%d / %s", vision.isBlueAlliance() ? "Blue" : "Red",
+        telemetry.addData("Limelight", "%s P%d / %s", vision.getAlliance() == Alliance.BLUE ? "Blue" : "Red",
                 vision.getExpectedPipeline(), vision.getStatus());
         telemetry.addData("视觉校准", calibration.getStatus());
         telemetry.addData("自动校准差值 cm / 航向 / 瞄准", "%.1f cm / %+.1f° / %.1f°",

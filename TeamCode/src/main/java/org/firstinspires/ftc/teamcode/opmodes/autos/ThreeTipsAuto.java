@@ -27,6 +27,7 @@ import org.firstinspires.ftc.teamcode.subsystems.pinpoint.PinpointConstants;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
+import org.firstinspires.ftc.teamcode.subsystems.vision.Vision;
 
 /** Five volleys with partner pickup, then drive directly to park. */
 public abstract class ThreeTipsAuto extends CommandOpMode {
@@ -80,6 +81,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
     private FlowerScoop flowerScoop;
     private Shooter shooter;
     private Turret turret;
+    private Vision vision;
     private TurretAimCommand turretAim;
     private ShooterCommand shooterCommand;
     private String lastTimeout;
@@ -100,7 +102,9 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
         shooter = new Shooter(hardwareMap);
         shooter.setTargetRpm(PRELOAD_SHOT_RPM);
         turret = new Turret(hardwareMap);
-        turretAim = new TurretAimCommand(() -> fieldPose(follower.pose()), () -> alliance == Alliance.BLUE, turret);
+        vision = new Vision(hardwareMap, alliance);
+        turretAim = new TurretAimCommand(() -> fieldPose(follower.pose()), alliance,
+                vision::getLastRaisedCell, turret);
         shooterCommand = new ShooterCommand(shooter, this::getRuntime, turretAim::getTargetDistanceCm);
         follower.setPose(route.start);
     }
@@ -119,10 +123,16 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
             }
             initialize();
             Pose start = route.start;
-            telemetry.addData(name, "%s | Start (%.2f, %.2f) in, %.0f deg", alliance, start.x(), start.y(), Math.IEEEremainder(Math.toDegrees(start.heading()), 360));
-            telemetry.update();
-            waitForStart();
+            while (opModeInInit()) {
+                vision.preparePipeline();
+                telemetry.addData(name, "%s | Start (%.2f, %.2f) in, %.0f deg",
+                        alliance, start.x(), start.y(), Math.IEEEremainder(Math.toDegrees(start.heading()), 360));
+                telemetry.addData("Limelight", vision.getStatus());
+                telemetry.update();
+                sleep(50);
+            }
             if (isStopRequested()) return;
+            vision.finishPipelineSetup();
             clock.reset();
             routine = autoRoutine();
             schedule(shooterCommand, turretAim, routine);
@@ -138,6 +148,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                 telemetry.update();
             }
         } finally {
+            if (vision != null) vision.stop();
             poseHandoff.finish();
             if (routine != null) routine.cancel();
             if (shooterCommand != null) shooterCommand.cancel();

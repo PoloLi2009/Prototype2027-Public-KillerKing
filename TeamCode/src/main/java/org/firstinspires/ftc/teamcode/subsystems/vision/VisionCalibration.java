@@ -20,7 +20,7 @@ public final class VisionCalibration {
 
     public Pose2D update(double now, Pose2D odometry, Pose2D visualNow, Vision.Observation frame,
                          double speedCmPerSecond, double turnDegreesPerSecond,
-                         boolean firing, boolean feedingShot, boolean blue) {
+                         boolean firing, boolean feedingShot, Alliance alliance, CellCluster raisedCell) {
         if (Double.isFinite(forcedAt) && now - forcedAt > VisionConstants.forcedRequestTimeoutSeconds) {
             forcedAt = Double.NaN; status = "Forced calibration timed out: no usable frame";
         }
@@ -36,9 +36,9 @@ public final class VisionCalibration {
         }
         double dx = (x(visualNow) - x(odometry)) * 2.54, dy = (y(visualNow) - y(odometry)) * 2.54;
         double dh = wrap(heading(visualNow) - heading(odometry));
-        double targetX = blue ? TurretConstants.BLUE_TARGET_X_INCHES : TurretConstants.RED_TARGET_X_INCHES;
-        double targetY = y(odometry) < TurretConstants.SWITCH_Y_INCHES
-                ? TurretConstants.LOW_TARGET_Y_INCHES : TurretConstants.HIGH_TARGET_Y_INCHES;
+        CellCluster target = raisedCell != null ? raisedCell
+                : CellCluster.forSide(alliance, y(odometry) < TurretConstants.SWITCH_Y_INCHES);
+        double targetX = target.getTargetXInches(), targetY = target.getTargetYInches();
         // Compare both poses aiming at exactly the same CELL. The fixed turret-center yaw cancels.
         positionErrorCm = Math.hypot(dx, dy);
         headingErrorDegrees = dh;

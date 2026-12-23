@@ -36,6 +36,7 @@ import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.ShooterConstants;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
+import org.firstinspires.ftc.teamcode.subsystems.vision.Vision;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -142,6 +143,7 @@ public abstract class TwoTipsAuto extends CommandOpMode {
     private FlowerScoop flowerScoop;
     private Shooter shooter;
     private Turret turret;
+    private Vision vision;
     private ShooterCommand shooterCommand;
     private TurretAimCommand turretAim;
     private Command routine;
@@ -168,7 +170,9 @@ public abstract class TwoTipsAuto extends CommandOpMode {
         flowerScoop = new FlowerScoop(hardwareMap);   // raised at INIT, as in the TeleOp
         shooter = new Shooter(hardwareMap);
         turret = new Turret(hardwareMap);
-        turretAim = new TurretAimCommand(this::turretPose, () -> alliance == Alliance.BLUE, turret);
+        vision = new Vision(hardwareMap, alliance);
+        turretAim = new TurretAimCommand(this::turretPose, alliance,
+                vision::getLastRaisedCell, turret);
         // Distance RPM stays off (Shooter's default), so the fixed RPM above apply.
         shooterCommand = new ShooterCommand(shooter, this::getRuntime, turretAim::getTargetDistanceCm);
         follower.setPose(route.start);
@@ -189,6 +193,8 @@ public abstract class TwoTipsAuto extends CommandOpMode {
 
             initialize();
             while (opModeInInit()) {
+                vision.preparePipeline();
+                telemetry.addData("Limelight", vision.getStatus());
                 telemetry.addData(autoName, "Ready. Place the robot at (%.1f, %.1f) in, %.0f deg.",
                         route.start.x(), route.start.y(), Math.toDegrees(route.start.heading()));
                 telemetry.addData("Flywheel 00 / 02 / 04 / 06", "%.0f / %.0f / %.0f / %.0f rpm",
@@ -197,6 +203,7 @@ public abstract class TwoTipsAuto extends CommandOpMode {
                 sleep(50);
             }
             if (isStopRequested()) return;
+            vision.finishPipelineSetup();
 
             follower.setPose(route.start);
             clock.reset();
@@ -209,6 +216,7 @@ public abstract class TwoTipsAuto extends CommandOpMode {
                 run();
             }
         } finally {
+            if (vision != null) vision.stop();
             poseHandoff.finish();
             cancelCommands();
             if (intake != null) intake.stop();

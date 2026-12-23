@@ -28,6 +28,7 @@ public final class Vision extends SubsystemBase {
     private long physicalSeenNanos, captureNanos, lastPipelineAttempt;
     private boolean stopped, initFinished;
     private Observation observation;
+    private CellCluster lastRaisedCell;
     private Pose3D rawPose;
     private String status = "Waiting for AprilTags";
     private int tags;
@@ -108,17 +109,23 @@ public final class Vision extends SubsystemBase {
                 VisionConstants.hivePivotHeightInches, VisionConstants.maximumHiveTiltDegrees,
                 VisionConstants.robotLevelToleranceDegrees);
         status = solve.status;
-        if (solve.correction != null) observation = new Observation(solve.correction.robotPose,
-                captureNanos, timestamp, solve.correction.hiveAngleDegrees);
+        if (solve.correction == null) return;
+        double tilt = solve.correction.hiveAngleDegrees;
+        observation = new Observation(solve.correction.robotPose, captureNanos, timestamp, tilt);
+        if (Math.abs(tilt) >= VisionConstants.minimumHiveAimTiltDegrees) {
+            // The audience CELL is at +map X. Negative rotation about map Y raises it.
+            lastRaisedCell = CellCluster.forSide(alliance, tilt < 0.0);
+        }
     }
     public Observation getObservation() { return observation; }
+    public CellCluster getLastRaisedCell() { return lastRaisedCell; }
     public Pose3D getRawPose() { return rawPose; }
     public String getStatus() { return status; }
-    public boolean isBlueAlliance() { return alliance == Alliance.BLUE; }
+    public Alliance getAlliance() { return alliance; }
     public int getExpectedPipeline() { return pipeline; }
     public int getTagCount() { return tags; }
     public void stop() {
-        stopped = true; observation = null; rawPose = null;
+        stopped = true; observation = null; rawPose = null; lastRaisedCell = null;
         if (camera != null) camera.stop();
     }
 }

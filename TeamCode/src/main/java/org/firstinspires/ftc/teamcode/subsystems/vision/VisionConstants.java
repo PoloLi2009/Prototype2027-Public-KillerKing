@@ -11,6 +11,7 @@ public final class VisionConstants {
     public static final double minimumTargetArea = 0.01;
     public static final int minimumBotposeTagCount = 2;
     public static final double hivePivotHeightInches = 43.9497007874;
+    public static final double minimumHiveAimTiltDegrees = 5;
     public static final double maximumHiveTiltDegrees = 35, robotLevelToleranceDegrees = 10;
 
     // Source Vision's STABLE_ODOMETRY policy, independent of the firing command.

@@ -19,14 +19,7 @@ public final class TurretConstants {
     // Chassis-relative CCW degrees. The launcher points to the right at servo center.
     public static final double CENTER_FACING_DEGREES = -90.0;
 
-    // Field coordinates used by the turret's aim command.
-    public static final double BLUE_TARGET_X_INCHES = 84.0;
-    public static final double BLUE_NEAR_HIGH_TARGET_X_OFFSET_INCHES = -1.5;
-    public static final double RED_TARGET_X_INCHES = 60.0;
-    public static final double LOW_TARGET_Y_INCHES = 57.0;
-    public static final double HIGH_TARGET_Y_INCHES = 87.0;
-    public static final double SWITCH_X_INCHES = 72.0;
+    // Position-based side selection until Limelight identifies a raised CELL.
     public static final double SWITCH_Y_INCHES = 72.0;
-    public static final double SWITCH_Y_HYSTERESIS_INCHES = 5.0;
     public static final double ON_TARGET_TOLERANCE_DEGREES = 5.0;
 }

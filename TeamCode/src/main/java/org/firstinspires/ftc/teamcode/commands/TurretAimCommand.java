@@ -8,18 +8,18 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants;
+import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
+import org.firstinspires.ftc.teamcode.subsystems.vision.CellCluster;
 
-import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 public final class TurretAimCommand extends CommandBase {
     private final Supplier<Pose2D> poseSource;
-    private final BooleanSupplier blueAlliance;
+    private final Alliance alliance;
+    private final Supplier<CellCluster> raisedCellSource;
     private final Turret turret;
     private boolean enabled = true;
-    private double targetX = TurretConstants.BLUE_TARGET_X_INCHES;
-    private double targetY = TurretConstants.LOW_TARGET_Y_INCHES;
-    private boolean targetYInitialized;
+    private CellCluster targetCell;
     private double targetDistanceCm = Double.NaN;
     private double targetDeltaXInches = Double.NaN;
     private double robotYInches = Double.NaN;
@@ -27,9 +27,11 @@ public final class TurretAimCommand extends CommandBase {
     private boolean targetReachable = true;
     private boolean hasPose;
 
-    public TurretAimCommand(Supplier<Pose2D> poseSource, BooleanSupplier blueAlliance, Turret turret) {
+    public TurretAimCommand(Supplier<Pose2D> poseSource, Alliance alliance,
+                            Supplier<CellCluster> raisedCellSource, Turret turret) {
         this.poseSource = poseSource;
-        this.blueAlliance = blueAlliance;
+        this.alliance = alliance;
+        this.raisedCellSource = raisedCellSource;
         this.turret = turret;
         addRequirements(turret);
     }
@@ -61,25 +63,14 @@ public final class TurretAimCommand extends CommandBase {
         double x = pose.getX(DistanceUnit.INCH);
         double y = pose.getY(DistanceUnit.INCH);
         robotYInches = y;
-        boolean blue = blueAlliance.getAsBoolean();
-        targetX = blue ? TurretConstants.BLUE_TARGET_X_INCHES : TurretConstants.RED_TARGET_X_INCHES;
-        if (blue && x > TurretConstants.SWITCH_X_INCHES && y > TurretConstants.SWITCH_Y_INCHES) {
-            targetX += TurretConstants.BLUE_NEAR_HIGH_TARGET_X_OFFSET_INCHES;
+        CellCluster raisedCell = raisedCellSource.get();
+        if (raisedCell != null) {
+            targetCell = raisedCell;
+        } else if (targetCell == null) {
+            targetCell = CellCluster.forSide(alliance, y < TurretConstants.SWITCH_Y_INCHES);
         }
-        double halfBand = TurretConstants.SWITCH_Y_HYSTERESIS_INCHES / 2.0;
-        if (!targetYInitialized) {
-            targetY = y < TurretConstants.SWITCH_Y_INCHES
-                    ? TurretConstants.LOW_TARGET_Y_INCHES : TurretConstants.HIGH_TARGET_Y_INCHES;
-            targetYInitialized = true;
-        } else if (targetY == TurretConstants.LOW_TARGET_Y_INCHES
-                && y > TurretConstants.SWITCH_Y_INCHES + halfBand) {
-            targetY = TurretConstants.HIGH_TARGET_Y_INCHES;
-        } else if (targetY == TurretConstants.HIGH_TARGET_Y_INCHES
-                && y < TurretConstants.SWITCH_Y_INCHES - halfBand) {
-            targetY = TurretConstants.LOW_TARGET_Y_INCHES;
-        }
-        double deltaX = targetX - x;
-        double deltaY = targetY - y;
+        double deltaX = targetCell.getTargetXInches() - x;
+        double deltaY = targetCell.getTargetYInches() - y;
         targetDeltaXInches = Math.abs(deltaX);
         targetDistanceCm = DistanceUnit.CM.fromInches(Math.hypot(deltaX, deltaY));
 
@@ -93,6 +84,10 @@ public final class TurretAimCommand extends CommandBase {
         double offsetDegrees = wrapDegrees(relativeTargetDegrees - TurretConstants.CENTER_FACING_DEGREES);
         targetReachable = Math.abs(offsetDegrees) <= TurretConstants.MAX_OFFSET_DEGREES;
         turret.setOffsetDegrees(offsetDegrees);
+    }
+
+    public CellCluster getTargetCell() {
+        return targetCell;
     }
 
     public double getTargetDistanceCm() {
@@ -124,9 +119,11 @@ public final class TurretAimCommand extends CommandBase {
         boolean hasPose = poseSource.get() != null;
         telemetry.addData("自瞄", enabled ? (hasPose ? "ON" : "等待位姿") : "OFF");
         telemetry.addData("云台舵机位置", "%.3f", turret.getPosition());
-        if (enabled && hasPose) {
+        if (enabled && hasPose && targetCell != null) {
             double offset = turret.getOffsetDegrees();
-            telemetry.addData("自瞄目标 (in)", "(%.0f, %.0f)", targetX, targetY);
+            telemetry.addData("自瞄目标 (in)", "%s (%.2f, %.2f)",
+                    targetCell.isAudienceSide() ? "观众侧" : "计分侧",
+                    targetCell.getTargetXInches(), targetCell.getTargetYInches());
             telemetry.addData("目标相对车头", "%.1f°", relativeTargetDegrees);
             telemetry.addData("云台相对中位偏移", "%.1f° (限位 ±%.0f°)",
                     offset, TurretConstants.MAX_OFFSET_DEGREES);

@@ -104,9 +104,8 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
             if (isShotLocked()) {
                 hiveLights.showShotLock(getRuntime() - shotLockStartedAt);
             } else {
-                hiveLights.showDistance(pinpoint.getRawOdometry(), alliance == Alliance.BLUE,
-                        turretAimCommand != null && turretAimCommand.isInDeadZone(),
-                        turretAimCommand != null && turretAimCommand.isTurretOnTarget());
+                hiveLights.showDistance(pinpoint.getRawOdometry(), turretAimCommand.getTargetCell(),
+                        turretAimCommand.isInDeadZone(), turretAimCommand.isTurretOnTarget());
             }
         }, hiveLights));
         Turret turret = new Turret(hardwareMap);
@@ -123,7 +122,8 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         vision.setDefaultCommand(visionUpdateCommand);
 
         drive.setDefaultCommand(new DriveCommand(drive, gamepad1));
-        turretAimCommand = new TurretAimCommand(visionUpdateCommand::getAimPose, vision::isBlueAlliance, turret);
+        turretAimCommand = new TurretAimCommand(visionUpdateCommand::getAimPose, alliance,
+                vision::getLastRaisedCell, turret);
         turret.setDefaultCommand(turretAimCommand);
         shooter.setDefaultCommand(new ShooterCommand(shooter, this::getRuntime,
                 turretAimCommand::getTargetDistanceCm, turretAimCommand::getTargetDeltaXInches,
