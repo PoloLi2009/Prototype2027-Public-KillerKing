@@ -63,11 +63,11 @@ public final class ShooterConstants {
     // Raw KillerKing shooting measurements: {distance cm, target RPM}.
     // Keep exactly eight points, with strictly increasing distances. No fitted curve or RPM shift.
     public static double[][] shotPoints = {
-            {91.8, 3300},
-            {105.0, 3325},
-            {121.2, 3400},
-            {135.1, 3440},
-            {176.4, 3600},
+            {89.6, 3200},
+            {109.0, 3275},
+            {121.5, 3350},
+            {134.8, 3400},
+            {174.6, 3560},
             {182.9, 3725},
             {199.1, 3800},
             {227.5, 3925},

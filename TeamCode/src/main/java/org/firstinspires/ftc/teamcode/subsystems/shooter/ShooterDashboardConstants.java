@@ -32,9 +32,9 @@ public final class ShooterDashboardConstants {
     // P 0.004 improved the reported behavior but output still moves between 0.6x and 0.7x.
     // Try P 0.002 to halve sensitivity again; steady error and loaded recovery need robot checks.
     public static double P = 0.004;
-    public static double I = 0.00009257;
+    public static double I = 0.0004814;
     public static double D = 0.0;
-    public static double F = 0.00018515;
+    public static double F = 0.0002231;
 
     /** Fixed target for Shooter PID and Shooter Dashboard Tuning; match OpModes set their own. */
     public static double TARGET_RPM = ShooterConstants.INITIAL_RPM;
