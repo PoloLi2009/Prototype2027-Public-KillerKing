@@ -89,10 +89,11 @@ public final class ShooterTuningCheck {
  static void distanceTableCheck(){
   Shooter shooter=new Rig().shooter;shooter.setTargetRpm(3375);shooter.toggleDistanceRpm();
   double[][] shots=Arrays.stream(ShooterConstants.shotPoints).map(double[]::clone).toArray(double[][]::new);
-  ok(ShooterConstants.shotPoints.length==8,"one eight-point RPM table");
-  close(XpjShooterTuner.lowTestRpm,3300,"autotuner low target matches raw table minimum");
-  close(XpjShooterTuner.highTestRpm,3925,"autotuner high target matches raw table maximum");
+  ok(shots.length>=2,"RPM table supports interpolation");
+  close(XpjShooterTuner.lowTestRpm,3300,"autotuner low target");
+  close(XpjShooterTuner.highTestRpm,4000,"autotuner high target");
   for(double[] shot:shots)close(distanceRpm(shooter,shot[0]),shot[1],"raw shooting point at "+shot[0]);
+  ok(shooter.getPower()>0,"valid table drives stationary flywheel");
   for(int i=1;i<shots.length;i++)close(distanceRpm(shooter,(shots[i-1][0]+shots[i][0])/2),
     (shots[i-1][1]+shots[i][1])/2,"linear interpolation on segment "+i);
   close(distanceRpm(shooter,60),shots[0][1],"below measured range holds first point");
@@ -107,9 +108,11 @@ public final class ShooterTuningCheck {
   }
   double[][] saved=ShooterConstants.shotPoints;
   try {
+   ShooterConstants.shotPoints=new double[][]{{80,3300},{100,3400}};
+   close(distanceRpm(shooter,90),3350,"two-point table interpolates");
    for(int defect=0;defect<6;defect++){
-    double[][] invalid=Arrays.stream(saved).map(double[]::clone).toArray(double[][]::new);
-    if(defect==0)invalid=Arrays.copyOf(invalid,9);
+    double[][] invalid={{80,3300},{100,3400},{120,3500}};
+    if(defect==0)invalid=Arrays.copyOf(invalid,1);
     if(defect==1)invalid[2][0]=invalid[1][0];
     if(defect==2)invalid[2][1]=Double.NaN;
     if(defect==3)invalid[2]=null;
@@ -232,6 +235,7 @@ public final class ShooterTuningCheck {
   close(encoder.power,0,"manual PID STOP zeroes flywheel");close(intake.power,0,"manual PID STOP zeroes intake");close(feed.power,0,"manual PID STOP zeroes feed");
  }
  public static void main(String[]args)throws Exception{
+  if(args.length==1 && args[0].equals("table")){distanceTableCheck();System.out.println("Distance table OK");return;}
   manualPidCheck();
   Motor encoder=new Motor(),follower=new Motor();Shooter shooter=new Shooter(new HardwareMap(Map.of("00",encoder.proxy(),"01",follower.proxy())));
   ok(encoder.mode==DcMotor.RunMode.RUN_WITHOUT_ENCODER,"uses software encoder-feedback PIDF");

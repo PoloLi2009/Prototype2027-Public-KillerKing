@@ -61,17 +61,30 @@ public final class ShooterConstants {
     public static final int SHOTS_SHOWN = 6;
 
     // Raw KillerKing shooting measurements: {distance cm, target RPM}.
-    // Keep exactly eight points, with strictly increasing distances. No fitted curve or RPM shift.
+    // Use at least two points, with strictly increasing distances. No fitted curve or RPM shift.
     public static double[][] shotPoints = {
-            {91.8, 3300},
-            {105.0, 3325},
-            {121.2, 3400},
-            {135.1, 3440},
-            {176.4, 3600},
-            {182.9, 3725},
-            {199.1, 3800},
-            {227.5, 3925},
+            {82.8, 3375},
+            {91, 3400},
+            {101, 3425},
+            {110.3, 3450},
+            {119.7, 3475},
+            {133, 3500},
+            {146.3, 3525},
+            {177.2, 3700},
+            {210, 3875}
     };
+
+    /* 82.8 3375
+    *  91 3400
+    *  101 3425
+    *  110.3 3450
+    *  119.7 3475
+    *  133 3500
+    *  146.3 3525
+    *  177.2 3700
+    *  210 3875
+    *
+    * */
 
     public enum Gain {
         P(0.0001),
