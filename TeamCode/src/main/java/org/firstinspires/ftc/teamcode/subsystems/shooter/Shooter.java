@@ -370,7 +370,7 @@ public final class Shooter extends SubsystemBase {
 
     private static double[][] validatedShotPoints() {
         double[][] points = ShooterConstants.shotPoints;
-        if (points == null || points.length != 8) return null;
+        if (points == null || points.length < 2) return null;
         for (int i = 0; i < points.length; i++) {
             double[] point = points[i];
             if (point == null || point.length != 2
