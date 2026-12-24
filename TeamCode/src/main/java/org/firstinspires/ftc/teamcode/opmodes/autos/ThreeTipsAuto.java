@@ -43,11 +43,6 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
         public Blue3Tips() { super(Alliance.BLUE, NAME); }
     }
 
-    private static final double AUTO_RPM_OFFSET = 35;
-    private static final double PRELOAD_SHOT_RPM = 3275 + AUTO_RPM_OFFSET;
-    private static final double GARDEN_SHOT_RPM = 3175 + AUTO_RPM_OFFSET;
-    private static final double FAR_FLOWER_SHOT_RPM = 3225 + AUTO_RPM_OFFSET;
-    private static final double NEAR_FLOWER_SHOT_RPM = 3175 + AUTO_RPM_OFFSET;
     private static final double PRELOAD_RPM_TOLERANCE = 100;
     private static final double PRELOAD_RPM_STABLE_SECONDS = 0.10;
     private static final double PRE_SHOT_SECONDS = 0.3;
@@ -100,12 +95,14 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
         gate = new Gate(hardwareMap);
         flowerScoop = new FlowerScoop(hardwareMap);
         shooter = new Shooter(hardwareMap);
-        shooter.setTargetRpm(PRELOAD_SHOT_RPM);
+        shooter.toggleDistanceRpm();
         turret = new Turret(hardwareMap);
         vision = new Vision(hardwareMap, alliance);
         turretAim = new TurretAimCommand(() -> fieldPose(follower.pose()), alliance,
                 vision::getLastRaisedCell, turret);
-        shooterCommand = new ShooterCommand(shooter, this::getRuntime, turretAim::getTargetDistanceCm);
+        shooterCommand = new ShooterCommand(shooter, this::getRuntime,
+                turretAim::getTargetDistanceCm, turretAim::getTargetDeltaXInches,
+                turretAim::getRobotYInches);
         follower.setPose(route.start);
     }
 
@@ -135,7 +132,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
             vision.finishPipelineSetup();
             clock.reset();
             routine = autoRoutine();
-            schedule(shooterCommand, turretAim, routine);
+            schedule(turretAim, shooterCommand, routine);
             while (opModeIsActive() && routine.isScheduled()) {
                 follower.update();
                 poseHandoff.observe(follower.pose(), pinpoint.getDeviceStatus());
@@ -231,13 +228,11 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
             switch (next) {
                 case PRELOAD:
                     travelHeight();
-                    shooter.setTargetRpm(PRELOAD_SHOT_RPM);
                     goal = route.start;
                     prefeed();
                     break;
                 case GARDEN:
                     travelHeight();
-                    shooter.setTargetRpm(GARDEN_SHOT_RPM);
                     follow(route.gardenPickup());
                     break;
                 case GARDEN_SHOT:
@@ -246,12 +241,10 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     break;
                 case FAR_SCOOP_CLEARANCE:
                     stopFeed();
-                    shooter.setTargetRpm(FAR_FLOWER_SHOT_RPM);
                     flowerScoop.lower();
                     follow(route.farScoopClearance(p));
                     break;
                 case FAR_FLOWER:
-                    shooter.setTargetRpm(FAR_FLOWER_SHOT_RPM);
                     flowerScoop.lower();
                     follow(route.farPickup(p));
                     break;
@@ -262,7 +255,6 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     break;
                 case PARTNER:
                     travelHeight();
-                    shooter.setTargetRpm(NEAR_FLOWER_SHOT_RPM);
                     follow(route.partnerPickup(p));
                     break;
                 case PARTNER_SHOT:
@@ -271,7 +263,6 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                     follow(route.partnerExit(p));
                     break;
                 case SIDE_FLOWER:
-                    shooter.setTargetRpm(NEAR_FLOWER_SHOT_RPM);
                     flowerScoop.lower();
                     follow(route.sidePickup(p));
                     break;
@@ -313,7 +304,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
         private void prefeed() {
             if (prefeeding) return;
             gate.setOpen(false);
-            intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.FEED_MOTOR_POWER);
+            intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.AUTO_FEED_MOTOR_POWER);
             prefeeding = true;
         }
 

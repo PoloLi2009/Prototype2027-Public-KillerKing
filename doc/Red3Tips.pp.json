@@ -224,8 +224,8 @@
       "waitAfterName": "",
       "kind": "atomic",
       "endPoint": {
-        "x": 46.5,
-        "y": 117.86299212598425
+        "x": 46.2853,
+        "y": 113.5686
       },
       "controlPoints": [],
       "heading": {
@@ -647,13 +647,13 @@
       "waitAfterName": "",
       "kind": "atomic",
       "endPoint": {
-        "x": 11.9513,
-        "y": 94.5223
+        "x": 10.2335,
+        "y": 114.4912
       },
       "controlPoints": [
         {
-          "x": 36.1682,
-          "y": 94.5788
+          "x": 41.2141,
+          "y": 120.4525
         }
       ],
       "heading": {

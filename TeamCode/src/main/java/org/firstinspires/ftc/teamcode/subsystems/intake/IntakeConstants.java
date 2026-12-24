@@ -24,9 +24,11 @@ public final class IntakeConstants {
     // Motor power magnitudes for intake/reverse and autonomous pickups.
     public static final double INTAKE_MOTOR_POWER = 1.0;
     public static final double FEED_MOTOR_POWER = 0.8;
-    // Intake and feed share one firing power in every mode, including far-X shots and tuning.
+    // Intake and feed share one firing power in TeleOp and tuning.
     public static final double FIRE_FEED_MOTOR_POWER = 0.9;
     public static final double FIRE_INTAKE_MOTOR_POWER = FIRE_FEED_MOTOR_POWER;
-    public static final double AUTO_FIRE_FEED_MOTOR_POWER = FIRE_FEED_MOTOR_POWER;
+    // Autonomous feed/transit motor powers (independent from TeleOp).
+    public static final double AUTO_FEED_MOTOR_POWER = 0.65;
+    public static final double AUTO_FIRE_FEED_MOTOR_POWER = 0.65;
     public static final double TRIGGER_DEADZONE = 0.01;
 }

@@ -1,0 +1,770 @@
+{
+  "version": "2.0.0",
+  "timestamp": "2026-12-24T13:40:00.000Z",
+  "startPoint": {
+    "x": 87.1344,
+    "y": 132.061,
+    "locked": false,
+    "headingDeg": 90.0
+  },
+  "lines": [
+    {
+      "id": "kk30-01",
+      "color": "#15887e",
+      "name": "01 Garden / wider upper arc",
+      "locked": false,
+      "waitBeforeMs": 1600,
+      "waitAfterMs": 0,
+      "waitBeforeName": "Preload wait 300 ms + feed 1300 ms",
+      "waitAfterName": "",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 134.5368,
+        "y": 117.5
+      },
+      "controlPoints": [
+        {
+          "x": 103.7999,
+          "y": 117.5
+        },
+        {
+          "x": 134.5368,
+          "y": 103.5
+        }
+      ],
+      "heading": {
+        "type": "constant",
+        "degrees": 90.0
+      }
+    },
+    {
+      "id": "kk30-01-straight",
+      "color": "#15887e",
+      "name": "01 Garden / straight intake approach",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 160,
+      "waitBeforeName": "",
+      "waitAfterName": "Garden pickup",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 134.5368,
+        "y": 131.5346
+      },
+      "controlPoints": [],
+      "heading": {
+        "type": "constant",
+        "degrees": 90.0
+      }
+    },
+    {
+      "id": "kk30-04",
+      "color": "#a36d14",
+      "name": "02 Leave Garden",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 111.0,
+        "y": 99.5
+      },
+      "controlPoints": [
+        {
+          "x": 116.5,
+          "y": 131.5
+        },
+        {
+          "x": 111.0,
+          "y": 119.5
+        }
+      ],
+      "heading": {
+        "type": "constant",
+        "degrees": 90.0
+      }
+    },
+    {
+      "id": "kk30-05",
+      "color": "#168d83",
+      "name": "02 Turn in open lane",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 111.0,
+        "y": 43.5
+      },
+      "controlPoints": [],
+      "heading": {
+        "type": "linear",
+        "startDeg": 90.0,
+        "endDeg": 270.0
+      }
+    },
+    {
+      "id": "kk30-06",
+      "color": "#59a14f",
+      "name": "02 Garden shot",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 1600,
+      "waitBeforeName": "",
+      "waitAfterName": "Wait 300 ms + feed 1300 ms",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 95.0,
+        "y": 19.7
+      },
+      "controlPoints": [
+        {
+          "x": 111.0,
+          "y": 31.5
+        },
+        {
+          "x": 95.0,
+          "y": 27.5
+        }
+      ],
+      "heading": {
+        "type": "constant",
+        "degrees": 270.0
+      }
+    },
+    {
+      "id": "kk30-clearance",
+      "color": "#9760a2",
+      "name": "03 Far flower / back up 10 cm while lowering scoop",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 95.2147,
+        "y": 27.9314
+      },
+      "controlPoints": [],
+      "heading": {
+        "type": "constant",
+        "degrees": 270.0
+      }
+    },
+    {
+      "id": "kk30-07",
+      "color": "#9760a2",
+      "name": "03 Far flower contact",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 380,
+      "waitBeforeName": "",
+      "waitAfterName": "Far FLOWER contact and pickup",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 94.99,
+        "y": 17.04
+      },
+      "controlPoints": [],
+      "heading": {
+        "type": "constant",
+        "degrees": 270.0
+      }
+    },
+    {
+      "id": "kk30-08",
+      "color": "#d1495b",
+      "name": "04 Far shot",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 1600,
+      "waitBeforeName": "",
+      "waitAfterName": "Wait 300 ms + feed 1300 ms",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 106.8,
+        "y": 18.8
+      },
+      "controlPoints": [
+        {
+          "x": 94.99,
+          "y": 25.5
+        },
+        {
+          "x": 101.5,
+          "y": 20.5
+        }
+      ],
+      "heading": {
+        "type": "constant",
+        "degrees": 270.0
+      }
+    },
+    {
+      "id": "kk30-09",
+      "color": "#6c757d",
+      "name": "05 Turn away from Far flower",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 118.0,
+        "y": 19.5
+      },
+      "controlPoints": [
+        {
+          "x": 111.5,
+          "y": 18.5
+        }
+      ],
+      "heading": {
+        "type": "linear",
+        "startDeg": 270.0,
+        "endDeg": 190.0
+      }
+    },
+    {
+      "id": "kk30-10",
+      "color": "#e07a5f",
+      "name": "05 Face preloads",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 129.5,
+        "y": 26.5
+      },
+      "controlPoints": [
+        {
+          "x": 122.5,
+          "y": 19.5
+        },
+        {
+          "x": 127.5,
+          "y": 23.5
+        }
+      ],
+      "heading": {
+        "type": "linear",
+        "startDeg": 190.0,
+        "endDeg": 90.0
+      }
+    },
+    {
+      "id": "kk30-11",
+      "color": "#3d405b",
+      "name": "05 Partner preloads",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 220,
+      "waitBeforeName": "",
+      "waitAfterName": "Partner pickup",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 133.5,
+        "y": 38.1
+      },
+      "controlPoints": [
+        {
+          "x": 132.5,
+          "y": 29.5
+        },
+        {
+          "x": 133.5,
+          "y": 34.5
+        }
+      ],
+      "heading": {
+        "type": "constant",
+        "degrees": 90.0
+      }
+    },
+    {
+      "id": "kk30-12",
+      "color": "#81b29a",
+      "name": "06 Partner shot",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 1600,
+      "waitBeforeName": "",
+      "waitAfterName": "Wait 300 ms + feed 1300 ms",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 108.3,
+        "y": 114.7
+      },
+      "controlPoints": [
+        {
+          "x": 133.5,
+          "y": 22.5
+        },
+        {
+          "x": 97.5,
+          "y": 39.5
+        },
+        {
+          "x": 107.5,
+          "y": 38.5
+        }
+      ],
+      "heading": {
+        "type": "constant",
+        "degrees": 90.0
+      }
+    },
+    {
+      "id": "kk30-13",
+      "color": "#f2cc8f",
+      "name": "07 Side flower alignment",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 119.5,
+        "y": 94.8817
+      },
+      "controlPoints": [
+        {
+          "x": 110.5,
+          "y": 102.5
+        },
+        {
+          "x": 114.5,
+          "y": 94.8817
+        }
+      ],
+      "heading": {
+        "type": "linear",
+        "startDeg": 90.0,
+        "endDeg": 0.0
+      }
+    },
+    {
+      "id": "kk30-14",
+      "color": "#5e548e",
+      "name": "07 Side flower contact",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 380,
+      "waitBeforeName": "",
+      "waitAfterName": "Side FLOWER contact and pickup",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 125.35,
+        "y": 94.8817
+      },
+      "controlPoints": [],
+      "heading": {
+        "type": "constant",
+        "degrees": 0.0
+      }
+    },
+    {
+      "id": "kk30-15",
+      "color": "#15887e",
+      "name": "08 Side shot",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 1600,
+      "waitBeforeName": "",
+      "waitAfterName": "Wait 300 ms + feed 1300 ms",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 113.8,
+        "y": 109.4
+      },
+      "controlPoints": [
+        {
+          "x": 113.5,
+          "y": 94.8817
+        },
+        {
+          "x": 115.5,
+          "y": 105.5
+        }
+      ],
+      "heading": {
+        "type": "constant",
+        "degrees": 0.0
+      }
+    },
+    {
+      "id": "kk30-16",
+      "color": "#15887e",
+      "name": "09 Direct park",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 131.2665,
+        "y": 27.0088
+      },
+      "controlPoints": [
+        {
+          "x": 100.2859,
+          "y": 21.0475
+        }
+      ],
+      "heading": {
+        "type": "linear",
+        "startDeg": 0.0,
+        "endDeg": 180.1336
+      }
+    }
+  ],
+  "shapes": [
+    {
+      "id": "biobuzz-red-hive",
+      "name": "Red HIVE",
+      "vertices": [
+        {
+          "x": 46,
+          "y": 50
+        },
+        {
+          "x": 48.6,
+          "y": 50
+        },
+        {
+          "x": 48.6,
+          "y": 91.4
+        },
+        {
+          "x": 46,
+          "y": 91.4
+        }
+      ],
+      "color": "#dc2626",
+      "fillColor": "#ff6b6b"
+    },
+    {
+      "id": "biobuzz-blue-hive",
+      "name": "Blue HIVE",
+      "vertices": [
+        {
+          "x": 96.5,
+          "y": 91.4
+        },
+        {
+          "x": 93.9,
+          "y": 91.4
+        },
+        {
+          "x": 93.9,
+          "y": 50
+        },
+        {
+          "x": 96.5,
+          "y": 50
+        }
+      ],
+      "color": "#2563eb",
+      "fillColor": "#60a5fa"
+    },
+    {
+      "id": "biobuzz-flower-top",
+      "name": "Scoring-Side FLOWER",
+      "vertices": [
+        {
+          "x": 43.4,
+          "y": 141.5
+        },
+        {
+          "x": 50.1,
+          "y": 141.5
+        },
+        {
+          "x": 50.1,
+          "y": 139.4
+        },
+        {
+          "x": 46.75,
+          "y": 137.7
+        },
+        {
+          "x": 43.4,
+          "y": 139.4
+        }
+      ],
+      "color": "#dc2626",
+      "fillColor": "#ff6b6b"
+    },
+    {
+      "id": "biobuzz-flower-right",
+      "name": "Blue Alliance FLOWER",
+      "vertices": [
+        {
+          "x": 141.5,
+          "y": 98.1
+        },
+        {
+          "x": 139.4,
+          "y": 98.1
+        },
+        {
+          "x": 137.7,
+          "y": 94.75
+        },
+        {
+          "x": 139.4,
+          "y": 91.4
+        },
+        {
+          "x": 141.5,
+          "y": 91.4
+        }
+      ],
+      "color": "#2563eb",
+      "fillColor": "#60a5fa"
+    },
+    {
+      "id": "biobuzz-flower-bottom",
+      "name": "Audience-Side FLOWER",
+      "vertices": [
+        {
+          "x": 91.15,
+          "y": 0
+        },
+        {
+          "x": 97.8,
+          "y": 0
+        },
+        {
+          "x": 97.8,
+          "y": 2.1
+        },
+        {
+          "x": 94.5,
+          "y": 3.8
+        },
+        {
+          "x": 91.15,
+          "y": 2.1
+        }
+      ],
+      "color": "#2563eb",
+      "fillColor": "#60a5fa"
+    },
+    {
+      "id": "biobuzz-flower-left",
+      "name": "Red Alliance FLOWER",
+      "vertices": [
+        {
+          "x": 0,
+          "y": 50.35
+        },
+        {
+          "x": 2.1,
+          "y": 50.35
+        },
+        {
+          "x": 3.8,
+          "y": 47
+        },
+        {
+          "x": 2.1,
+          "y": 43.65
+        },
+        {
+          "x": 0,
+          "y": 43.65
+        }
+      ],
+      "color": "#dc2626",
+      "fillColor": "#ff6b6b"
+    },
+    {
+      "id": "partner-robot",
+      "name": "Partner robot (16 x 16, before the push)",
+      "vertices": [
+        {
+          "x": 141.5,
+          "y": 63.17
+        },
+        {
+          "x": 125.5,
+          "y": 63.17
+        },
+        {
+          "x": 125.5,
+          "y": 47.17
+        },
+        {
+          "x": 141.5,
+          "y": 47.17
+        }
+      ],
+      "color": "#8293aa",
+      "fillColor": "#8293aa"
+    }
+  ],
+  "sequence": [
+    {
+      "kind": "path",
+      "lineId": "kk30-01"
+    },
+    {
+      "kind": "path",
+      "lineId": "kk30-01-straight"
+    },
+    {
+      "kind": "path",
+      "lineId": "kk30-04"
+    },
+    {
+      "kind": "path",
+      "lineId": "kk30-05"
+    },
+    {
+      "kind": "path",
+      "lineId": "kk30-06"
+    },
+    {
+      "kind": "path",
+      "lineId": "kk30-clearance"
+    },
+    {
+      "kind": "path",
+      "lineId": "kk30-07"
+    },
+    {
+      "kind": "path",
+      "lineId": "kk30-08"
+    },
+    {
+      "kind": "path",
+      "lineId": "kk30-09"
+    },
+    {
+      "kind": "path",
+      "lineId": "kk30-10"
+    },
+    {
+      "kind": "path",
+      "lineId": "kk30-11"
+    },
+    {
+      "kind": "path",
+      "lineId": "kk30-12"
+    },
+    {
+      "kind": "path",
+      "lineId": "kk30-13"
+    },
+    {
+      "kind": "path",
+      "lineId": "kk30-14"
+    },
+    {
+      "kind": "path",
+      "lineId": "kk30-15"
+    },
+    {
+      "kind": "path",
+      "lineId": "kk30-16"
+    }
+  ],
+  "fieldPoints": [
+    {
+      "x": 141.5,
+      "y": 47.17,
+      "color": "#ae9581",
+      "radius": 0.5,
+      "opacity": 0.8
+    },
+    {
+      "x": 130.5,
+      "y": 47.17,
+      "color": "#ae9581",
+      "radius": 0.5,
+      "opacity": 0.8
+    },
+    {
+      "x": 130.5,
+      "y": 23.58,
+      "color": "#ae9581",
+      "radius": 0.5,
+      "opacity": 0.8
+    },
+    {
+      "x": 141.5,
+      "y": 23.58,
+      "color": "#ae9581",
+      "radius": 0.5,
+      "opacity": 0.8
+    },
+    {
+      "x": 140.1,
+      "y": 45.77,
+      "color": "#d7a52f",
+      "radius": 1.4,
+      "opacity": 0.96
+    },
+    {
+      "x": 137.3,
+      "y": 45.77,
+      "color": "#d7a52f",
+      "radius": 1.4,
+      "opacity": 0.96
+    },
+    {
+      "x": 134.5,
+      "y": 45.77,
+      "color": "#d7a52f",
+      "radius": 1.4,
+      "opacity": 0.96
+    },
+    {
+      "x": 131.7,
+      "y": 45.77,
+      "color": "#d7a52f",
+      "radius": 1.4,
+      "opacity": 0.96
+    },
+    {
+      "x": 82.75,
+      "y": 82.75,
+      "color": "#7c3aed",
+      "radius": 1.2,
+      "opacity": 0.95
+    },
+    {
+      "x": 82.75,
+      "y": 58.75,
+      "color": "#7c3aed",
+      "radius": 1.2,
+      "opacity": 0.95
+    }
+  ],
+  "robot": {
+    "forwardVelocity": 75,
+    "strafeVelocity": 65,
+    "aVelocity": 3.141592653589793,
+    "kFriction": 0.1,
+    "rLength": 18.878,
+    "rWidth": 13.7087,
+    "drivetrainOffsetX": 0,
+    "drivetrainOffsetY": 0,
+    "safetyMargin": 1,
+    "maxAcceleration": 50,
+    "maxDeceleration": 50
+  },
+  "activePaths": []
+}

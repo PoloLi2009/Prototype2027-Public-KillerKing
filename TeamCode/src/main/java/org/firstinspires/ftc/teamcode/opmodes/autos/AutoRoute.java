@@ -98,27 +98,25 @@ abstract class AutoRoute {
     }
 
     static final class ThreeTips extends AutoRoute {
-        final Pose start, garden, gardenShot, farFlower, farShot, partner, partnerShot, sideFlower, sideShot, end;
+        final Pose start, garden, gardenShot, farClearance, farFlower, farShot, partner, partnerShot, sideFlower, sideShot, end;
 
         ThreeTips(boolean blue) {
             super(blue);
             start = pose(54.3656, 9.439, 270);
             garden = pose(6.9632, 9.9654, 270);
             gardenShot = pose(46.5, 121.8, 90);
+            farClearance = pose(46.2853, 113.5686, 90);
             farFlower = pose(46.53, 134.49, 90);
             farShot = pose(34.7, 122.7, 90);
             partner = pose(8, 103.4, 270);
             partnerShot = pose(33.2, 26.8, 270);
             sideFlower = pose(9.035, 46.6183, 180);
             sideShot = pose(27.7, 32.1, 180);
-            end = pose(11.9513, 94.5223, 0.1336);
+            end = pose(10.2335, 114.4912, 0.1336);
         }
 
         Path farScoopClearance(Pose from) {
-            double retreat = 10.0 / 2.54;
-            Pose back = new Pose(from.x() - retreat * Math.cos(from.heading()),
-                    from.y() - retreat * Math.sin(from.heading()), from.heading());
-            return cap(Paths.line(from, back).constant(back), 20);
+            return cap(Paths.line(from, farClearance).constant(farClearance), 20);
         }
 
         Path gardenPickup() {
@@ -168,8 +166,8 @@ abstract class AutoRoute {
         }
 
         Path park(Pose from) {
-            // Same parking endpoint as TwoTips, starting at the actual final shot pose.
-            return Paths.curve(from, pose(36.1682, 94.5788, 0), end).linear(from, end);
+            // Updated from Visualizer export, starting at the actual final shot pose.
+            return Paths.curve(from, pose(41.2141, 120.4525, 0), end).linear(from, end);
         }
     }
 }

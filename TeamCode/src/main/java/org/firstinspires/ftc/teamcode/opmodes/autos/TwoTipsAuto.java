@@ -33,7 +33,6 @@ import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants;
 import org.firstinspires.ftc.teamcode.subsystems.pinpoint.AutoEndPose;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
-import org.firstinspires.ftc.teamcode.subsystems.shooter.ShooterConstants;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Vision;
@@ -66,11 +65,7 @@ public abstract class TwoTipsAuto extends CommandOpMode {
         this.route = new AutoRoute.TwoTips(alliance == Alliance.BLUE);
     }
 
-    // Fixed targets for the preload, Garden, Far and Side shots on either alliance.
-    static final double PRELOAD_SHOT_RPM = ShooterConstants.INITIAL_RPM - 100;
-    static final double GARDEN_SHOT_RPM = 3175;
-    static final double FAR_FLOWER_SHOT_RPM = 3225;
-    static final double NEAR_FLOWER_SHOT_RPM = 3175;
+    // Distance-table RPM is enabled in initialize(), matching TeleOp.
     static final double RPM_TOLERANCE = 100;
     static final long RPM_STABLE_MS = 100;
 
@@ -106,7 +101,8 @@ public abstract class TwoTipsAuto extends CommandOpMode {
     // anywhere in the slow approach.
     static final long FLOWER_MAX_MS = 1500;
     static final double FLOWER_CONTACT_INCHES = 5;
-    static final double NEAR_FLOWER_SCOOP_LEAD_SECONDS = 0.5;
+    static final double NEAR_FLOWER_SCOOP_LEAD_SECONDS = 0.9;
+    static final double NEAR_FLOWER_SCOOP_DISTANCE_INCHES = 24.0;
     // Keep collecting for the first 6 inches of 06 after raising the scoop at departure.
     static final double NEAR_FLOWER_EXIT_INTAKE_INCHES = 6;
     // After the Garden pickup the intake and feed keep running (gate closed) for this long while 02
@@ -168,12 +164,14 @@ public abstract class TwoTipsAuto extends CommandOpMode {
         gate = new Gate(hardwareMap);
         flowerScoop = new FlowerScoop(hardwareMap);   // raised at INIT, as in the TeleOp
         shooter = new Shooter(hardwareMap);
+        shooter.toggleDistanceRpm();
         turret = new Turret(hardwareMap);
         vision = new Vision(hardwareMap, alliance);
         turretAim = new TurretAimCommand(this::turretPose, alliance,
                 vision::getLastRaisedCell, turret);
-        // Distance RPM stays off (Shooter's default), so the fixed RPM above apply.
-        shooterCommand = new ShooterCommand(shooter, this::getRuntime, turretAim::getTargetDistanceCm);
+        shooterCommand = new ShooterCommand(shooter, this::getRuntime,
+                turretAim::getTargetDistanceCm, turretAim::getTargetDeltaXInches,
+                turretAim::getRobotYInches);
         follower.setPose(route.start);
     }
 
@@ -196,8 +194,7 @@ public abstract class TwoTipsAuto extends CommandOpMode {
                 telemetry.addData("Limelight", vision.getStatus());
                 telemetry.addData(autoName, "Ready. Place the robot at (%.1f, %.1f) in, %.0f deg.",
                         route.start.x(), route.start.y(), Math.toDegrees(route.start.heading()));
-                telemetry.addData("Flywheel 00 / 02 / 04 / 06", "%.0f / %.0f / %.0f / %.0f rpm",
-                        PRELOAD_SHOT_RPM, GARDEN_SHOT_RPM, FAR_FLOWER_SHOT_RPM, NEAR_FLOWER_SHOT_RPM);
+                telemetry.addData("Flywheel", "Distance RPM (same as TeleOp)");
                 telemetry.update();
                 sleep(50);
             }
@@ -206,11 +203,10 @@ public abstract class TwoTipsAuto extends CommandOpMode {
 
             follower.setPose(route.start);
             clock.reset();
-            shooter.setTargetRpm(PRELOAD_SHOT_RPM);
             // Set, not toggled: TurretAimCommand's default changed to on, and a toggle then turned it off.
             turretAim.setAimEnabled(true);
             routine = autoRoutine();
-            schedule(shooterCommand, turretAim, routine);
+            schedule(turretAim, shooterCommand, routine);
             while (opModeIsActive() && routine.isScheduled()) {
                 run();
             }
@@ -232,21 +228,17 @@ public abstract class TwoTipsAuto extends CommandOpMode {
                 // Tip 1: the 4 preloads from the start, before driving.
                 shootPreload("00 Preload / start"),
 
-                // The Garden RPM is set before the pickup, so the intake runs on without a gap into 02.
-                setRpm(GARDEN_SHOT_RPM),
                 collect(pickupWithBackOff("01 Garden", route.gardenPickup())),
                 withIntakeFor(GARDEN_EXTRA_INTAKE_MS,
                         followToShot("02 Garden load / far", route.gardenToShot())),
                 shoot("02 Garden load / far"),
 
-                setRpm(FAR_FLOWER_SHOT_RPM),
                 collectFromFlower("03 Far flower", slowFlowerApproach(route.farPickup()), false),
                 // The scoop stays down through 04 and is raised as the 04 volley fires.
                 withIntake(followToShot("04 Flower load / far", route.farExit())),
                 shoot("04 Flower load / far", this::raiseScoopWhileFiring),
 
                 // The near (Side) FLOWER, carried back to a far spot: same target as 02 and 04.
-                setRpm(NEAR_FLOWER_SHOT_RPM),
                 collectFromFlower("05 Near flower", slowFlowerApproach(route.sidePickup()), true),
                 leaveNearFlower(followToShot("06 Near flower load / far", route.sideExit())),
                 shoot("06 Near flower load / far"),
@@ -325,10 +317,6 @@ public abstract class TwoTipsAuto extends CommandOpMode {
 
     // ---------------------------------------------------------------- building blocks
 
-    private Command setRpm(double rpm) {
-        return new InstantCommand(() -> shooter.setTargetRpm(rpm));
-    }
-
     /**
      * Runs the intake (gate closed, at the pickup height IntakeConstants.LIFT_POSITION) until
      * {@code drive} finishes, then stops it, like holding LT in the TeleOp, and lowers the intake to
@@ -339,7 +327,7 @@ public abstract class TwoTipsAuto extends CommandOpMode {
                 () -> {
                     gate.setOpen(false);
                     intake.setLiftPosition(IntakeConstants.LIFT_POSITION);
-                    intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.FEED_MOTOR_POWER);
+                    intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.AUTO_FEED_MOTOR_POWER);
                 },
                 () -> {
                     intake.stop();
@@ -373,8 +361,8 @@ public abstract class TwoTipsAuto extends CommandOpMode {
     }
 
     private boolean shouldLowerNearFlowerScoop(Pose pose, Pose end, double toEnd) {
-        // A blocked approach may stop anywhere inside the pickup stall window.
-        if (toEnd <= FLOWER_STALL_INCHES) return true;
+        // Lower early enough for the scoop to reach the bottom even on a slow or blocked approach.
+        if (toEnd <= Math.max(FLOWER_STALL_INCHES, NEAR_FLOWER_SCOOP_DISTANCE_INCHES)) return true;
         Vector2D towardFlower = end.toVector2D().minus(pose.toVector2D()).div(toEnd);
         double closingSpeed = follower.velocity().toVector2D().dot(towardFlower);
         return Double.isFinite(closingSpeed)
@@ -392,7 +380,7 @@ public abstract class TwoTipsAuto extends CommandOpMode {
                 RobotLog.ii(autoName, "06: flower scoop raised at %.1f s", clock.seconds());
                 from = follower.pose();
                 gate.setOpen(false);
-                intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.FEED_MOTOR_POWER);
+                intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.AUTO_FEED_MOTOR_POWER);
             }
 
             @Override
@@ -421,7 +409,7 @@ public abstract class TwoTipsAuto extends CommandOpMode {
             public void initialize() {
                 timer.reset();
                 gate.setOpen(false);
-                intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.FEED_MOTOR_POWER);
+                intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.AUTO_FEED_MOTOR_POWER);
             }
 
             @Override
@@ -646,7 +634,7 @@ public abstract class TwoTipsAuto extends CommandOpMode {
         if (preFeedStartMs >= 0) return;
         preFeedStartMs = clock.milliseconds();
         gate.setOpen(false);
-        intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.FEED_MOTOR_POWER);
+        intake.setPowers(IntakeConstants.INTAKE_MOTOR_POWER, IntakeConstants.AUTO_FEED_MOTOR_POWER);
     }
 
     /**
