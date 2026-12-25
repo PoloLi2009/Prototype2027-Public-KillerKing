@@ -101,12 +101,16 @@ public final class Shooter extends SubsystemBase {
     }
 
     public void adjustRpm(int direction) {
-        double change = direction * ShooterConstants.RPM_STEP;
+        adjustRpm(direction, false);
+    }
+
+    public void adjustRpm(int direction, boolean fine) {
+        double change = direction * (fine ? ShooterConstants.FINE_RPM_STEP : ShooterConstants.RPM_STEP);
         if (distanceRpmEnabled) {
             double adjustedRpm = Range.clip(targetRpm + change, ShooterConstants.MIN_RPM, ShooterConstants.MAX_RPM);
             rpmTrim += adjustedRpm - targetRpm;
             targetRpm = adjustedRpm;
-            distanceTarget.reset(targetRpm); // Explicit D-pad trim keeps its immediate 25 RPM response.
+            distanceTarget.reset(targetRpm); // Apply either D-pad step immediately, even inside the deadband.
         } else {
             fixedRpm = Range.clip(fixedRpm + change, ShooterConstants.MIN_RPM, ShooterConstants.MAX_RPM);
         }

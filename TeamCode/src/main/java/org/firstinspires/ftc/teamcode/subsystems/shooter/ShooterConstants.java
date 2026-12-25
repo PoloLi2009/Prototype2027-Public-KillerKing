@@ -21,6 +21,7 @@ public final class ShooterConstants {
     public static final double MIN_RPM = 0.0;
     public static final double MAX_RPM = 6000;
     public static final double RPM_STEP = 25;
+    public static final double FINE_RPM_STEP = 5;
 
     // The PIDF gains are in ShooterDashboardConstants: every OpMode reads them from there.
     public static final double MANUAL_POWER_STEP = 0.01;
@@ -83,6 +84,17 @@ public final class ShooterConstants {
     *  146.3 3525
     *  177.2 3700
     *  210 3875
+    *
+    * *///12.24-1
+
+    /*12.24-2
+    * 75.6 3375
+    * 83.9 3340
+    * 89.6 3390
+    * 99.4 3413
+    * 112 3445
+    * 121.7 3555
+    *
     *
     * */
 

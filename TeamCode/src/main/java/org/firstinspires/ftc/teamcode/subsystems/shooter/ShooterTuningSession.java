@@ -88,9 +88,16 @@ public final class ShooterTuningSession {
             previous=now;
         }
         public Result finish() {
+            return finish(true);
+        }
+        /** The operator supplies four balls. A continuous load may produce no distinct dips. */
+        public Result finishTimedVolley() {
+            return finish(false);
+        }
+        private Result finish(boolean requireLoadDrop) {
             String reason=invalid;
             if(reason==null && (feedDuration<settings.feedSeconds*.8 || recoveryDuration<settings.recoverySeconds*.8)) reason="采样时间不足";
-            if(reason==null && baseline-lowest<settings.minDrop) reason="未检测到足够的真实射球掉速，请补球后重测";
+            if(requireLoadDrop && reason==null && baseline-lowest<settings.minDrop) reason="未检测到足够的真实射球掉速，请补球后重测";
             double recovery=Double.isFinite(recoveredAt)?recoveredAt:settings.recoverySeconds+ShooterLiveTuningConstants.RECOVERED_HOLD_SECONDS;
             double feedError=feedDuration>0?feedArea/feedDuration:Double.NaN;
             double recoveryError=recoveryDuration>0?recoveryArea/recoveryDuration:Double.NaN;

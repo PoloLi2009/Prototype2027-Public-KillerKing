@@ -87,7 +87,10 @@ public final class ShooterTuningCheck {
  static double distanceRpm(Shooter shooter,double cm){time+=.02;shooter.updateControl(time,cm);return shooter.getRequestedRpm();}
  /** Exact raw points, linear interpolation, endpoint clamping and rejection of invalid tables. */
  static void distanceTableCheck(){
-  Shooter shooter=new Rig().shooter;shooter.setTargetRpm(3375);shooter.toggleDistanceRpm();
+  Shooter shooter=new Rig().shooter;shooter.setTargetRpm(3375);
+  shooter.adjustRpm(1,true);distanceRpm(shooter,140);close(shooter.getTargetRpm(),3380,"fixed fine up");
+  shooter.adjustRpm(-1,true);distanceRpm(shooter,140);close(shooter.getTargetRpm(),3375,"fixed fine down");
+  shooter.toggleDistanceRpm();
   double[][] shots=Arrays.stream(ShooterConstants.shotPoints).map(double[]::clone).toArray(double[][]::new);
   ok(shots.length>=2,"RPM table supports interpolation");
   close(XpjShooterTuner.lowTestRpm,3300,"autotuner low target");
@@ -99,7 +102,13 @@ public final class ShooterTuningCheck {
   close(distanceRpm(shooter,60),shots[0][1],"below measured range holds first point");
   close(distanceRpm(shooter,250),shots[shots.length-1][1],"above measured range holds last point");
   double plain=distanceRpm(shooter,140);
-  ok(shooter.getPower()>0,"valid eight-point table enables match distance-mode flywheel power");
+  ok(shooter.getPower()>0,"valid table enables match distance-mode flywheel power");
+  double beforeFine=shooter.getTargetRpm();
+  shooter.adjustRpm(-1,true);
+  close(shooter.getTargetRpm(),beforeFine-5,"fine trim bypasses distance deadband");
+  close(distanceRpm(shooter,140),plain-5,"fine trim persists on the table");
+  shooter.adjustRpm(1,true);
+  close(distanceRpm(shooter,140),plain,"fine trim reverses");
   shooter.adjustRpm(1);
   close(distanceRpm(shooter,140),plain+ShooterConstants.RPM_STEP,"trim is added to the table");
   shooter.adjustRpm(-1);double lastValid=distanceRpm(shooter,140);close(distanceRpm(shooter,Double.NaN),lastValid,"lost distance holds last table value");

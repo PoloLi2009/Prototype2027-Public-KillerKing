@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Host checks for real software PIDF and autotuner selection; never connects to a robot."""
-import os, subprocess, tempfile, zipfile
+import os, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = Path.home()/'.gradle/caches/modules-2/files-2.1'
@@ -53,6 +53,13 @@ with tempfile.TemporaryDirectory(prefix='killerking-shooter-check-') as director
     for name,code in MOCKS.items():
         path=temp/name;path.write_text(code);files.append(str(path))
     files.append(str(Path(__file__).with_name('ShooterTuningCheck.java')))
+    test = 'ShooterTuningCheck'
+    if sys.argv[1:] == ['--four-ball']:
+        test = 'FourBallCheck'
+        files.append(str(Path(__file__).with_name(test + '.java')))
+    elif sys.argv[1:] == ['--sysid']:
+        test = 'sysid.SysIdCheck'
+        files.append(str(Path(__file__).with_name('SysIdCheck.java')))
     cp=os.pathsep.join(cp)
     subprocess.run([str(JAVA/'javac'),'-sourcepath',str(temp/'empty'),'-cp',cp,'-d',str(temp),*files],check=True)
-    subprocess.run([str(JAVA/'java'),'-cp',cp,'org.firstinspires.ftc.teamcode.tests.ShooterTuningCheck'],check=True)
+    subprocess.run([str(JAVA/'java'),'-cp',cp,'org.firstinspires.ftc.teamcode.tests.' + test],check=True)

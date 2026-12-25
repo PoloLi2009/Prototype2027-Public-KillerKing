@@ -123,8 +123,8 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
                 turretAimCommand::getTargetDistanceCm, turretAimCommand::getTargetDeltaXInches,
                 turretAimCommand::getRobotYInches));
 
-        onPress(() -> gamepad1.dpad_left, () -> shooter.adjustRpm(-1));
-        onPress(() -> gamepad1.dpad_right, () -> shooter.adjustRpm(1));
+        onPress(() -> gamepad1.dpad_left, () -> shooter.adjustRpm(-1, tuneShooter && gamepad1.right_bumper));
+        onPress(() -> gamepad1.dpad_right, () -> shooter.adjustRpm(1, tuneShooter && gamepad1.right_bumper));
         if (!tuneShooter) {
             // Both match TeleOps use gamepad 2 for RPM trim; tuning uses it to select a gain.
             onPress(() -> gamepad2.dpad_left, () -> shooter.adjustRpm(-1));
@@ -286,6 +286,7 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         telemetry.addData("Intake / 通道 实际功率", "%.2f / %.2f", intake.getIntakePower(), intake.getFeedPower());
         telemetry.addData("球挡", gate.isOpen() ? "开" : "关");
         telemetry.addLine("手柄 2  ←/→ 选增益  ↑/↓ 调增益  A 切模式  LB/RB 调手动功率");
+        telemetry.addLine("主操 ←/→ ±25 RPM，按住 R1/RB 再按 ←/→ ±5 RPM");
         telemetry.addLine("手柄 2 X 切换固定 RPM / 射击表");
     }
 

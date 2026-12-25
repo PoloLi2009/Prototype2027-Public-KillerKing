@@ -30,11 +30,13 @@ public final class ShooterDashboardConstants {
     // deviation about 14, 3450 at most while spinning up. With P 0.00225: F 0.0005 held 3814, F 0.00018 3368.
     // 2026-12-17: target is steady but both speed traces fluctuate 25-50 RPM at idle.
     // P 0.004 improved the reported behavior but output still moves between 0.6x and 0.7x.
-    // Bench recommendation at 3300 and 4000 RPM. Verify recovery under load on the robot.
+    // Four Ball PIDF Tuner at 3375 RPM, two loaded trials per scored group.
+    // Previous baseline (I 0.00005116, F 0.00020465) scored 79.82. P -20% scored 79.62.
+    // Current defaults match the subsequent manual Dashboard settings.
     public static double P = 0.004;
-    public static double I = 0.00005116;
+    public static double I = 0.0;
     public static double D = 0.0;
-    public static double F = 0.00020465;
+    public static double F = 0.000145;
 
     /** Fixed target for Shooter PID and Shooter Dashboard Tuning; match OpModes set their own. */
     public static double TARGET_RPM = ShooterConstants.INITIAL_RPM;
