@@ -5,6 +5,7 @@ import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
 import com.arcrobotics.ftclib.command.CommandBase;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
+import org.firstinspires.ftc.teamcode.logging.LogRow;
 import org.firstinspires.ftc.teamcode.subsystems.pinpoint.Pinpoint;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants;
@@ -80,6 +81,34 @@ public final class VisionUpdateCommand extends CommandBase {
     }
     public Pose2D getAimPose() { return pinpoint.getPose(); }
     public void forceVisionAlignment() { calibration.force(System.nanoTime() / 1e9); }
+
+    public void addLogData(LogRow row) {
+        Pose2D od = pinpoint.getPose();
+        row.put("od_status", pinpoint.getStatus());
+        row.put("od_x_in", od == null ? Double.NaN : x(od));
+        row.put("od_y_in", od == null ? Double.NaN : y(od));
+        row.put("od_heading_deg", od == null ? Double.NaN : heading(od));
+        row.put("od_speed_mps", pinpoint.getSpeedMetersPerSecond());
+        row.put("od_turn_deg_s", pinpoint.getTurnDegreesPerSecond());
+        row.put("od_rewrites", pinpoint.getRewriteCount());
+        row.put("vision_pipeline", vision.getExpectedPipeline());
+        row.put("vision_status", vision.getStatus());
+        row.put("vision_tags", vision.getTagCount());
+        row.put("vision_age_ms", observation == null ? Double.NaN :
+                (System.nanoTime() - observation.captureNanos) / 1e6);
+        row.put("hive_tilt_deg", observation == null ? Double.NaN : observation.hiveAngleDegrees);
+        row.put("vision_pose_valid", cameraChassisPose != null);
+        row.put("vision_x_in", cameraChassisPose == null ? Double.NaN : x(cameraChassisPose));
+        row.put("vision_y_in", cameraChassisPose == null ? Double.NaN : y(cameraChassisPose));
+        row.put("vision_heading_deg", cameraChassisPose == null ? Double.NaN : heading(cameraChassisPose));
+        row.put("calibration", calibration.getStatus());
+        row.put("position_error_cm", calibration.getPositionErrorCm());
+        row.put("heading_error_deg", calibration.getHeadingErrorDegrees());
+        row.put("aim_error_deg", calibration.getAimErrorDegrees());
+        row.put("turret_feedback_deg", turretOffset);
+        row.put("turret_analog_v", turret.getLastAnalogVoltage());
+    }
+
     public void addTelemetry(Telemetry telemetry) {
         pinpoint.addTelemetry(telemetry);
         telemetry.addData("Vision source", "pengjinDaniel Overturn");

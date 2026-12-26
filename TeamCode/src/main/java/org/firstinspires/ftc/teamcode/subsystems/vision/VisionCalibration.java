@@ -22,6 +22,15 @@ public final class VisionCalibration {
     private double forcedAt = Double.NaN;
     private String status = "Waiting for corrected vision";
     private double positionErrorCm = Double.NaN, headingErrorDegrees = Double.NaN, aimErrorDegrees = Double.NaN;
+    private final boolean confirmInitial;
+
+    public VisionCalibration() { this(false); }
+
+    VisionCalibration(boolean confirmInitial) {
+        this.confirmInitial = confirmInitial;
+    }
+
+    void clearConfirmation() { deltas.clear(); }
 
     public void force(double now) { forcedAt = now; status = "Waiting for forced Limelight pose"; }
     public String getStatus() { return status; }
@@ -76,11 +85,13 @@ public final class VisionCalibration {
         lastFrameTimestamp = frame.timestamp;
         lastFrameTime = now;
         // Match Public's first visual initialization, then require confirmed drift for later writes.
-        if (!Double.isFinite(lastSuccess)) {
+        boolean initial = !Double.isFinite(lastSuccess);
+        if (initial && !confirmInitial) {
             status = "Initialized from first corrected frame";
             return visualNow;
         }
-        boolean needCorrection = positionErrorCm > VisionConstants.positionDriftCm + DRIFT_ROUNDING_TOLERANCE
+        boolean needCorrection = (initial && (positionErrorCm > 2 || Math.abs(dh) > 1))
+                || positionErrorCm > VisionConstants.positionDriftCm + DRIFT_ROUNDING_TOLERANCE
                 || Math.abs(dh) > VisionConstants.headingDriftDegrees + DRIFT_ROUNDING_TOLERANCE
                 || aimErrorDegrees > VisionConstants.aimDriftDegrees + DRIFT_ROUNDING_TOLERANCE;
         if (!needCorrection) {

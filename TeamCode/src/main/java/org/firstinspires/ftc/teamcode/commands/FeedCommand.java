@@ -18,7 +18,10 @@ public final class FeedCommand extends CommandBase {
     private final DoubleSupplier runtime;
     private final BooleanSupplier shotLocked;
     private final DoubleSupplier fireFeedPower;
+    private DoubleSupplier testGateDelay;
+    private double preOpenSeconds;
     private double gateOpenedAt;
+    private double lastGateDelaySeconds = Double.NaN;
     private boolean waitForRtRelease;
     private boolean wasFiring;
     private boolean feedingShot;
@@ -45,6 +48,19 @@ public final class FeedCommand extends CommandBase {
         addRequirements(intake, gate);
     }
 
+    // 红蓝比赛版和 Tuning 共用。每次扣 RT 时读取一次，松开后关挡。
+    public void enableGateTimingTest(DoubleSupplier delaySeconds) {
+        testGateDelay = delaySeconds;
+    }
+
+    public double getLastGateDelaySeconds() {
+        return lastGateDelaySeconds;
+    }
+
+    public double getFeedElapsedMs() {
+        return feedingShot ? (runtime.getAsDouble() - gateOpenedAt - lastGateDelaySeconds) * 1000 : Double.NaN;
+    }
+
     @Override
     public void initialize() {
         wasFiring = false;
@@ -55,7 +71,6 @@ public final class FeedCommand extends CommandBase {
 
     @Override
     public void execute() {
-        double now = runtime.getAsDouble();
         boolean locked = shotLocked.getAsBoolean();
         boolean rtDown = gamepad.right_trigger > IntakeConstants.TRIGGER_DEADZONE;
         if (locked) {
@@ -66,9 +81,14 @@ public final class FeedCommand extends CommandBase {
         boolean firing = rtDown && !locked && !waitForRtRelease;
         boolean intaking = gamepad.left_trigger > IntakeConstants.TRIGGER_DEADZONE;
         if (firing && !wasFiring) {
-            gateOpenedAt = now;
+            // 从 LT 直接切到 RT 时，先撤掉送料功率，开挡指令发出后再计时。
+            intake.stop();
+            preOpenSeconds = testGateDelay == null ? GateConstants.PRE_OPEN_SECONDS : testGateDelay.getAsDouble();
             gate.setOpen(true);
-        } else if ((locked && gate.isOpen()) || (!firing && intaking && (!wasIntaking || wasFiring))) {
+            gateOpenedAt = runtime.getAsDouble();
+            lastGateDelaySeconds = Double.NaN;
+        } else if ((locked && gate.isOpen()) || (!firing && wasFiring && testGateDelay != null)
+                || (!firing && intaking && (!wasIntaking || wasFiring))) {
             gate.setOpen(false);
         }
 
@@ -78,8 +98,11 @@ public final class FeedCommand extends CommandBase {
         if (firing) {
             intakePower = IntakeConstants.FIRE_INTAKE_MOTOR_POWER;
             feedPower = fireFeedPower.getAsDouble();
-            // Only the mechanical gate opening time remains; vision and RPM never gate feeding.
-            if (now - gateOpenedAt >= GateConstants.PRE_OPEN_SECONDS) direction = 1;
+            double elapsed = runtime.getAsDouble() - gateOpenedAt;
+            if (elapsed >= preOpenSeconds) {
+                direction = 1;
+                if (!feedingShot) lastGateDelaySeconds = elapsed;
+            }
         } else if (intaking) {
             direction = 1;
         } else if (gamepad.left_bumper) {
@@ -99,5 +122,6 @@ public final class FeedCommand extends CommandBase {
     public void end(boolean interrupted) {
         feedingShot = false;
         intake.stop();
+        if (testGateDelay != null) gate.setOpen(false);
     }
 }

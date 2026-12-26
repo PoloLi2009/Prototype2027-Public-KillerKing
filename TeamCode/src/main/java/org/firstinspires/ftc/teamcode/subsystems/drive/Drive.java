@@ -9,6 +9,7 @@ import com.qualcomm.robotcore.hardware.IMU;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.teamcode.logging.LogRow;
 
 public final class Drive extends SubsystemBase {
     private final DcMotorEx frontLeft;
@@ -17,6 +18,8 @@ public final class Drive extends SubsystemBase {
     private final DcMotorEx backRight;
     private final IMU imu;
     private double driverForwardRadians;
+    private double yawRadians = Double.NaN;
+    private double flPower, blPower, frPower, brPower;
 
     public Drive(HardwareMap hardwareMap) {
         frontLeft = configureMotor(hardwareMap, DriveConstants.FRONT_LEFT_MOTOR_NAME,
@@ -51,7 +54,8 @@ public final class Drive extends SubsystemBase {
     }
 
     public void driveFieldCentric(double forward, double strafe, double turn) {
-        double yaw = imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.RADIANS) - driverForwardRadians;
+        yawRadians = imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.RADIANS);
+        double yaw = yawRadians - driverForwardRadians;
         double cos = Math.cos(yaw);
         double sin = Math.sin(yaw);
         double robotStrafe = strafe * cos + forward * sin;
@@ -90,7 +94,20 @@ public final class Drive extends SubsystemBase {
                 frontLeft.getPower(), backLeft.getPower(), frontRight.getPower(), backRight.getPower());
     }
 
+    public void addLogData(LogRow row) {
+        row.put("imu_yaw_deg", Math.toDegrees(yawRadians));
+        row.put("driver_forward_deg", Math.toDegrees(driverForwardRadians));
+        row.put("drive_fl", flPower);
+        row.put("drive_bl", blPower);
+        row.put("drive_fr", frPower);
+        row.put("drive_br", brPower);
+    }
+
     private void setPowers(double fl, double bl, double fr, double br) {
+        flPower = fl;
+        blPower = bl;
+        frPower = fr;
+        brPower = br;
         frontLeft.setPower(fl);
         backLeft.setPower(bl);
         frontRight.setPower(fr);

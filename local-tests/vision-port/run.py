@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run after :TeamCode:assembleDebug. Uses cached SDKs and fake devices; never contacts a robot."""
-import os, subprocess, tempfile, zipfile
+import os, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CLASSES = ROOT / 'TeamCode/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes'
@@ -10,6 +10,7 @@ MOCKS = {'HardwareMap.java': 'package com.qualcomm.robotcore.hardware;\nimport j
 with tempfile.TemporaryDirectory(prefix='killerking-vision-test-') as directory:
     temp = Path(directory)
     cp = [str(temp), str(CLASSES)]
+    cp.append(str(next((CACHE/'com.pedropathing/core/3.0.2').rglob('core-3.0.2.jar'))))
     for group, artifact, version in [('org.ftclib.ftclib','core','2.1.1'), ('org.firstinspires.ftc','RobotCore','12.0.0'), ('org.firstinspires.ftc','Hardware','12.0.0'), ('com.acmerobotics.slothboard','dashboard','0.3.2+0.6.0')]:
         package = next((CACHE/group/artifact/version).rglob('*.aar'))
         jar = temp / (group + '-' + artifact + '.jar')
@@ -22,6 +23,9 @@ with tempfile.TemporaryDirectory(prefix='killerking-vision-test-') as directory:
     for name, code in MOCKS.items():
         file = temp/name; file.write_text(code); files.append(str(file))
     files.append(str(Path(__file__).with_name('VisionPortCheck.java')))
+    files.append(str(Path(__file__).with_name('AutoVisionCheck.java')))
     classpath = os.pathsep.join(cp)
     subprocess.run([str(JAVA/'javac'), '-sourcepath', str(temp/'empty'), '-cp', classpath, '-d', str(temp), *files], check=True)
-    subprocess.run([str(JAVA/'java'), '-cp', classpath, 'org.firstinspires.ftc.teamcode.subsystems.vision.VisionPortCheck'], check=True)
+    subprocess.run([str(JAVA/'java'), '-cp', classpath, 'org.firstinspires.ftc.teamcode.subsystems.vision.AutoVisionCheck'], check=True)
+    if sys.argv[1:] != ['--auto']:
+        subprocess.run([str(JAVA/'java'), '-cp', classpath, 'org.firstinspires.ftc.teamcode.subsystems.vision.VisionPortCheck'], check=True)

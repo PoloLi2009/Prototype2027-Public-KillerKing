@@ -6,6 +6,15 @@
 
 <!-- The package name here determines the package for your R class and your BuildConfig class -->
 <manifest
-    xmlns:android="http://schemas.android.com/apk/res/android">
-    <application/>
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:name="org.firstinspires.ftc.teamcode.logging.KillerKingApplication"
+        tools:replace="android:name">
+        <provider
+            android:name="org.firstinspires.ftc.teamcode.logging.RunLogProvider"
+            android:authorities="${applicationId}.runlogs"
+            android:exported="false"
+            android:process=":runlog" />
+    </application>
 </manifest>

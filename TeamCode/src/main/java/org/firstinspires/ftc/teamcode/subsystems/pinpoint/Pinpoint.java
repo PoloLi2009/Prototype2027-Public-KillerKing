@@ -117,6 +117,8 @@ public final class                Pinpoint extends SubsystemBase {
         return rewrites;
     }
 
+    public String getStatus() { return status; }
+
     public double getSpeedMetersPerSecond() {
         return speedMetersPerSecond;
     }

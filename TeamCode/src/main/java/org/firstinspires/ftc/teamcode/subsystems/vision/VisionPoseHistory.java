@@ -39,6 +39,7 @@ public final class VisionPoseHistory {
         return new Sample(pose, a.turret + t * (b.turret - a.turret), Math.max(a.error, b.error));
     }
     public Pose2D chassisAtCapture(Vision.Observation observation) {
+        if (observation == null || observation.mapPose == null) return null;
         long time = observation.captureNanos;
         if (firstSample == Long.MIN_VALUE || time - firstSample < VisionConstants.turretInitialSettleSeconds * 1e9) return null;
         Sample sample = at(time), previous = at(time - (long) (VisionConstants.turretSampleSeconds * 1e9));
@@ -61,8 +62,9 @@ public final class VisionPoseHistory {
     public Pose2D odometryAt(long time) { Sample sample = at(time); return sample == null ? null : sample.odometry; }
 
     public Pose2D transportToNow(long capture, Pose2D visual, Pose2D current) {
+        if (visual == null || current == null) return null;
         Pose2D past = odometryAt(capture);
-        if (past == null || current == null) return null;
+        if (past == null) return null;
         return transform(current, past, visual);
     }
     /** Keep old exposure samples in the frame now reported by the rewritten Pinpoint. */

@@ -22,7 +22,41 @@ public final class ShooterConstants {
     public static final double MAX_RPM = 6000;
     public static final double RPM_STEP = 25;
 
-    // The PIDF gains are in ShooterDashboardConstants: every OpMode reads them from there.
+    // Red / Blue 及 Tuning 默认使用。空转用 P，起始转速合格的连发前段用 FEED_P。
+    public static final class FourBall {
+        private FourBall() { }
+        public static final double P = 0.0023;
+        public static final double FEED_P = 0.0028;
+        public static final double FEED_P_SECONDS = 0.800;
+        public static final double I = 0.0004;
+        public static final double D = 0.000020;
+        public static final double F = 0.000184;
+        public static final double INTEGRAL_BAND_RPM = 70;
+        public static final double MAX_I_POWER = 0.025;
+        public static final double MAX_D_POWER = 0.020;
+        public static final double D_FILTER_SECONDS = 0.080;
+        public static final double MAX_SAMPLE_SECONDS = 0.120;
+        public static final double EXTRA_POWER = 0.25;
+        public static final double START_SECONDS = 0.030;
+        public static final double FULL_SECONDS = 0.055;
+        public static final double TAPER_SECONDS = 0.315;
+        public static final double END_SECONDS = 0.380;
+        public static final double TAPER_FRACTION = 0.25;
+        public static final double TAPER_BAND_RPM = 20;
+    }
+
+    // 3375 RPM 带球实测第 2 组。单位是 V 和 RPM，和 Dashboard 的功率系数不同。
+    public static final class SysId {
+        private SysId() { }
+        public static final double NOMINAL_VOLTS = 12.0;
+        public static final double KS = 0.90214;
+        public static final double KV = 0.00196941;
+        public static final double KP = 0.01407564;
+        public static final double MAX_RAW_RPM = 4600;
+        public static final double STARTUP_SECONDS = 0.5;
+    }
+
+    // L3 切回的原 PIDF 与自动程序仍使用 ShooterDashboardConstants。
     public static final double MANUAL_POWER_STEP = 0.01;
     public static final double INITIAL_MANUAL_POWER = 0.6075; // about 3500 RPM; not F * INITIAL_RPM, which is over full power now
     public static final double MIN_POWER = -0.1;

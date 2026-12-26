@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Host checks for real software PIDF and autotuner selection; never connects to a robot."""
-import os, subprocess, tempfile, zipfile
+import os, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = Path.home()/'.gradle/caches/modules-2/files-2.1'
@@ -52,7 +52,21 @@ with tempfile.TemporaryDirectory(prefix='killerking-shooter-check-') as director
     files=[]
     for name,code in MOCKS.items():
         path=temp/name;path.write_text(code);files.append(str(path))
-    files.append(str(Path(__file__).with_name('ShooterTuningCheck.java')))
+    sysid = sys.argv[1:] == ['--sysid']
+    test = 'sysid.SysIdCheck' if sysid else 'ShooterTuningCheck'
+    files.append(str(Path(__file__).with_name('SysIdCheck.java' if sysid else 'ShooterTuningCheck.java')))
+    if sys.argv[1:] == ['--compare']:
+        test = 'ShooterComparisonCheck'
+        files.append(str(Path(__file__).with_name(test + '.java')))
+    runlog = sys.argv[1:] == ['--runlog']
+    if runlog:
+        cp.append(str(next((CACHE/'com.pedropathing/core/3.0.2').rglob('core-3.0.2.jar'))))
+        files.append(str(Path(__file__).with_name('RunLogCheck.java')))
     cp=os.pathsep.join(cp)
     subprocess.run([str(JAVA/'javac'),'-sourcepath',str(temp/'empty'),'-cp',cp,'-d',str(temp),*files],check=True)
-    subprocess.run([str(JAVA/'java'),'-cp',cp,'org.firstinspires.ftc.teamcode.tests.ShooterTuningCheck'],check=True)
+    traces = [str(ROOT/'doc/shooter-3375'/f'{name}.csv') for name in
+              ('run3','run4','transit1','transit2','transit3')] if test == 'ShooterComparisonCheck' else []
+    if runlog:
+        subprocess.run([str(JAVA/'java'),'-cp',cp,'org.firstinspires.ftc.teamcode.logging.RunLogCheck',str(temp)],check=True)
+    else:
+        subprocess.run([str(JAVA/'java'),'-cp',cp,'org.firstinspires.ftc.teamcode.tests.' + test,*traces],check=True)

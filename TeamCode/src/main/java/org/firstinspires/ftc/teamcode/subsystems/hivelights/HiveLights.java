@@ -74,6 +74,8 @@ public final class HiveLights extends SubsystemBase {
         return true;
     }
 
+    public double getPosition() { return currentPosition; }
+
     private void setBoth(double position) {
         if (currentPosition == position) {
             return;

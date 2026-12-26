@@ -9,17 +9,22 @@ import com.qualcomm.robotcore.util.Range;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.logging.LogRow;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.ShooterConstants.Gain;
+import org.firstinspires.ftc.teamcode.subsystems.shooter.ShooterConstants.SysId;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 
 public final class Shooter extends SubsystemBase {
     private final DcMotorEx encoderMotor;
     private final DcMotorEx followerMotor;
     private final List<VoltageSensor> voltageSensors;   // only read for the shot log, not for control
+    private DoubleSupplier shotLogVoltage = this::readBatteryVoltage;
     private final EnumMap<Gain, Double> gains = new EnumMap<>(Gain.class);
     private boolean fixedGains;                   // true after setGains(): stop reading the Dashboard gains
     private boolean gainsValid = true;
@@ -41,6 +46,12 @@ public final class Shooter extends SubsystemBase {
     private boolean hasPreviousFeedbackSample;
     private boolean readyToFeed;                  // |error| <= FEED_START_RPM (always in manual mode)
     private boolean manual;
+    private enum Control { PIDF, SYS_ID, FOUR_BALL }
+    private Control control = Control.PIDF;
+    private final FourBallControl fourBall = new FourBallControl();
+    private BooleanSupplier isFeedingShot = () -> false;
+    private boolean feedbackFault;
+    private double feedbackStartedAt = Double.NaN;
     private boolean flywheelEnabled = true;
     private double manualPower = ShooterConstants.INITIAL_MANUAL_POWER;
 
@@ -91,6 +102,8 @@ public final class Shooter extends SubsystemBase {
 
     public void startControl(double now) {
         lastTime = now;
+        feedbackStartedAt = Double.NaN;
+        fourBall.reset();
         distanceTarget.reset(targetRpm);
         lastDistanceBaseRpm = Double.NaN;
         resetFeedback();
@@ -184,6 +197,11 @@ public final class Shooter extends SubsystemBase {
 
         double rawRpm = readRawRpm();
         lastRawRpm = rawRpm;
+        if (control != Control.PIDF && !manual && flywheelEnabled && !validFeedback(now, rawRpm)) {
+            feedbackFault = true;
+            toggleFlywheel(); // 关闭后保持停机，检查编码器后由主操 A 重新开启。
+            return;
+        }
         double previousRpm = filteredRpm;
         if (filterPrimed) {
             // First-order low-pass by time constant: the same lag whatever the loop time.
@@ -209,6 +227,16 @@ public final class Shooter extends SubsystemBase {
             setPower(manualPower);
             return;
         }
+        if (control == Control.FOUR_BALL) {
+            setPower(fourBall.power(now, isFeedingShot.getAsBoolean(), targetRpm, filteredRpm));
+            return;
+        }
+        if (control == Control.SYS_ID) {
+            // 与 SysId 带球验证使用相同的滤波和标称 12 V。kA 只参与选增益。
+            double volts = SysId.KS + SysId.KV * targetRpm + SysId.KP * error;
+            setPower(targetRpm > 0 ? Range.clip(volts / SysId.NOMINAL_VOLTS, 0, 1) : 0);
+            return;
+        }
         // Plain PIDF. Differentiate the measured RPM so a setpoint step does not kick the output.
         double derivative = hasPreviousFeedbackSample ? (previousRpm - filteredRpm) / dt : 0;
         hasPreviousFeedbackSample = true;
@@ -230,6 +258,12 @@ public final class Shooter extends SubsystemBase {
 
     private void updateReadyToFeed(double error) {
         readyToFeed = manual || Math.abs(error) <= ShooterConstants.FEED_START_RPM;
+    }
+
+    private boolean validFeedback(double now, double rpm) {
+        if (!Double.isFinite(rpm) || rpm < -100 || rpm > SysId.MAX_RAW_RPM) return false;
+        if (Double.isNaN(feedbackStartedAt) || targetRpm < 100) feedbackStartedAt = now;
+        return now - feedbackStartedAt <= SysId.STARTUP_SECONDS || rpm >= 100;
     }
 
     /**
@@ -311,15 +345,22 @@ public final class Shooter extends SubsystemBase {
                 volleyNumber, shotInVolley, shot.targetRpm, shot.beforeRpm, shot.beforeRpm - shot.targetRpm,
                 shot.dipRpm, Double.isNaN(sincePrevious) ? "first"
                         : String.format(Locale.US, "%.0f ms after previous", sincePrevious * 1000),
-                readBatteryVoltage(), integralPower);
+                shotLogVoltage.getAsDouble(), integralPower);
     }
 
-    /** The lowest valid hub battery reading, NaN without one. Only the shot log reads it. */
-    private double readBatteryVoltage() {
+    // 手动程序复用后台读数，掉速检测时不用再等一次 Hub 通信。
+    public void useLogVoltage(DoubleSupplier cachedVoltage) {
+        shotLogVoltage = cachedVoltage;
+    }
+
+    /** The lowest valid hub battery reading, NaN without one. Never used for control. */
+    public double readBatteryVoltage() {
         double lowest = Double.POSITIVE_INFINITY;
         for (VoltageSensor sensor : voltageSensors) {
-            double volts = sensor.getVoltage();
-            if (volts > 0) lowest = Math.min(lowest, volts);
+            try {
+                double volts = sensor.getVoltage();
+                if (volts > 0) lowest = Math.min(lowest, volts);
+            } catch (RuntimeException ignored) { /* 继续检查另一块 Hub */ }
         }
         return Double.isInfinite(lowest) ? Double.NaN : lowest;
     }
@@ -360,6 +401,7 @@ public final class Shooter extends SubsystemBase {
 
     /** Uses these gains instead of ShooterDashboardConstants from now on (the tuner's candidates). */
     public void setGains(double p, double i, double d, double f) {
+        control = Control.PIDF;
         fixedGains = true;
         gains.put(Gain.P, p);
         gains.put(Gain.I, i);
@@ -429,6 +471,7 @@ public final class Shooter extends SubsystemBase {
 
     /** Steps the selected gain in ShooterDashboardConstants; the next updateControl() uses it. */
     public void adjustSelectedGain(int direction) {
+        if (control != Control.PIDF) return;
         double step = selectedGain.step;
         long ticks = Math.round(gains.get(selectedGain) / step);
         ShooterDashboardConstants.set(selectedGain, Math.max(0, ticks + direction) * step);
@@ -437,6 +480,9 @@ public final class Shooter extends SubsystemBase {
 
     public void toggleFlywheel() {
         flywheelEnabled = !flywheelEnabled;
+        fourBall.reset();
+        feedbackStartedAt = Double.NaN;
+        if (flywheelEnabled) feedbackFault = false;
         resetFeedback();
         filterPrimed = false;
         readyToFeed = false;
@@ -451,8 +497,55 @@ public final class Shooter extends SubsystemBase {
         return flywheelEnabled;
     }
 
+    /** 只由手动比赛和 Tuning 入口调用，自动程序继续使用原 PIDF。 */
+    public void useFourBallControl(BooleanSupplier feeding) {
+        isFeedingShot = feeding;
+        selectControl(Control.FOUR_BALL);
+    }
+
+    public void toggleFourBall() {
+        selectControl(isFourBallEnabled() ? Control.PIDF : Control.FOUR_BALL);
+    }
+
+    public void toggleSysId() {
+        selectControl(isSysIdEnabled() ? Control.PIDF : Control.SYS_ID);
+    }
+
+    // 切换时保留当前目标和测速滤波，清掉旧积分和未完成的掉速记录。
+    private void selectControl(Control next) {
+        if (manual || fixedGains) return;
+        control = next;
+        fourBall.reset();
+        feedbackStartedAt = Double.NaN;
+        resetFeedback();
+        readyToFeed = false;
+        inShot = false;
+        windowCount = 0;
+        lastShotTime = Double.NEGATIVE_INFINITY;
+        volley.clear();
+    }
+
+    public boolean isSysIdEnabled() {
+        return control == Control.SYS_ID;
+    }
+
+    public boolean isFourBallEnabled() {
+        return control == Control.FOUR_BALL;
+    }
+
+    public boolean hasFeedbackFault() {
+        return feedbackFault;
+    }
+
+    public boolean isManualPower() {
+        return manual;
+    }
+
     public void toggleManualPower() {
+        if (isSysIdEnabled()) return;
         manual = !manual;
+        fourBall.reset();
+        feedbackStartedAt = Double.NaN;
         resetFeedback();
     }
 
@@ -464,10 +557,49 @@ public final class Shooter extends SubsystemBase {
     private void resetFeedback() {
         integralPower = 0;
         hasPreviousFeedbackSample = false;
+        fourBall.resetFeedback();
     }
 
     public void stop() {
+        fourBall.reset();
         setPower(0);
+    }
+
+    // 直接保存本轮控制用过的读数，避免为日志重复读编码器。
+    public void addLogData(LogRow row) {
+        row.put("shooter_raw_rpm", lastRawRpm);
+        row.put("shooter_rpm", filteredRpm);
+        row.put("shooter_target_rpm", targetRpm);
+        row.put("shooter_requested_rpm", requestedRpm);
+        row.put("shooter_error_rpm", targetRpm - filteredRpm);
+        row.put("shooter_power", power);
+        row.put("assist_cmd", fourBall.getExtraPower());
+        row.put("assist_added", fourBall.getAddedPower());
+        row.put("assist_elapsed_ms", fourBall.getAssistElapsedMs());
+        row.put("shooter_enabled", flywheelEnabled);
+        row.put("shooter_ready", readyToFeed);
+        row.put("shooter_fault", feedbackFault);
+        row.put("shooter_mode", manual ? "MANUAL" : control.name());
+        row.put("use_table", distanceRpmEnabled);
+        row.put("trim_rpm", distanceRpmEnabled ? rpmTrim : 0);
+        row.put("integral_power", isFourBallEnabled() ? fourBall.getIntegralPower() : integralPower);
+        row.put("four_ball_p_power", fourBall.getProportionalPower());
+        row.put("four_ball_d_power", fourBall.getDerivativePower());
+        row.put("four_ball_f_power", fourBall.getFeedforwardPower());
+        row.put("manual_power", manualPower);
+        row.put("pidf_p", gains.get(Gain.P));
+        row.put("pidf_i", gains.get(Gain.I));
+        row.put("pidf_d", gains.get(Gain.D));
+        row.put("pidf_f", gains.get(Gain.F));
+        row.put("pidf_valid", gainsValid);
+        row.put("four_ball_p", fourBall.getActiveP());
+        row.put("four_ball_i", ShooterConstants.FourBall.I);
+        row.put("four_ball_d", ShooterConstants.FourBall.D);
+        row.put("four_ball_f", ShooterConstants.FourBall.F);
+        row.put("dip_active", inShot);
+        row.put("dip_volley", volleyNumber);
+        row.put("dip_index", shotInVolley);
+        row.put("last_dip_rpm", volley.isEmpty() ? Double.NaN : volley.get(volley.size() - 1).dipRpm);
     }
 
     public void addTelemetry(Telemetry telemetry) {
@@ -475,6 +607,7 @@ public final class Shooter extends SubsystemBase {
             readDashboardGains();                         // also follows web edits during INIT
         }
         telemetry.addData("飞轮开关 (A/叉)", flywheelEnabled ? "开启" : "关闭");
+        if (feedbackFault) telemetry.addLine("测速异常已停飞轮，松 RT，检查编码器后按主操 A");
         telemetry.addData("Shooter 目标 RPM", "%.0f", targetRpm);
         if (distanceRpmEnabled) {
             // The D-pad left/right offset added to the interpolated shooting-table RPM.
@@ -483,10 +616,20 @@ public final class Shooter extends SubsystemBase {
         }
         telemetry.addData("Shooter 实际 RPM", "%.0f", filteredRpm);
         telemetry.addData("Shooter 功率", "%.3f", power);
-        telemetry.addData("P / I / D / F", "%.6f / %.6f / %.6f / %.6f%s",
-                gains.get(Gain.P), gains.get(Gain.I), gains.get(Gain.D), gains.get(Gain.F),
-                gainsValid ? "" : "（Dashboard 参数无效，沿用上次）");
-        telemetry.addData("Shooter 积分 / 可送球", "%+.3f / %s", integralPower, readyToFeed ? "是" : "等转速");
+        if (manual) {
+            telemetry.addData("手动功率", "%.3f", manualPower);
+        } else if (isFourBallEnabled()) {
+            fourBall.addTelemetry(telemetry);
+            telemetry.addData("可送球", readyToFeed ? "是" : "等转速");
+        } else if (isSysIdEnabled()) {
+            telemetry.addData("SysId 2  kS / kV / kP", "%.5f / %.8f / %.8f", SysId.KS, SysId.KV, SysId.KP);
+            telemetry.addData("可送球", readyToFeed ? "是" : "等转速");
+        } else {
+            telemetry.addData("P / I / D / F", "%.6f / %.6f / %.6f / %.6f%s",
+                    gains.get(Gain.P), gains.get(Gain.I), gains.get(Gain.D), gains.get(Gain.F),
+                    gainsValid ? "" : "（Dashboard 参数无效，沿用上次）");
+            telemetry.addData("Shooter 积分 / 可送球", "%+.3f / %s", integralPower, readyToFeed ? "是" : "等转速");
+        }
         addShotTelemetry(telemetry);
     }
 
@@ -510,9 +653,12 @@ public final class Shooter extends SubsystemBase {
 
     public void addTuningTelemetry(Telemetry telemetry) {
         String rpmMode = distanceRpmEnabled ? "按射击表" : "固定 RPM";
-        telemetry.addData("飞轮模式", manual ? "手动功率" : "PIDF / " + rpmMode);
-        telemetry.addData("手动设定功率", "%.3f", manualPower);
-        telemetry.addData("当前选择", selectedGain.name());
+        String controller = isFourBallEnabled() ? "四球 PIDF" : isSysIdEnabled() ? "SysId 第 2 组" : "原 PIDF";
+        telemetry.addData("飞轮模式", manual ? "手动功率" : controller + " / " + rpmMode);
+        if (control == Control.PIDF) {
+            telemetry.addData("手动设定功率", "%.3f", manualPower);
+            telemetry.addData("当前选择", selectedGain.name());
+        }
     }
 
     private void setPower(double power) {

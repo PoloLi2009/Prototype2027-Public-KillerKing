@@ -5,11 +5,8 @@ import com.acmerobotics.dashboard.config.Config;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.ShooterConstants.Gain;
 
 /**
- * The only flywheel PIDF gains: {@link Shooter} reads P / I / D / F every loop in every OpMode (match
- * TeleOps, autos, tuning), so change them here. An edit in the Dashboard, a gamepad step in Red / Blue
- * Tuning or a Shooter Auto Tuner import changes the same fields; it lasts, also across OpModes, until
- * the app restarts, which brings back the values below. Only Shooter Auto Tuner drives the flywheel
- * with other gains (its candidates), starting from the values at START.
+ * 原 PIDF 的 Dashboard 参数，供自动程序、原 PIDF 调参和副操 L3 切回时使用。
+ * 红蓝手动和 Tuning 默认使用 {@link ShooterConstants.FourBall} 的独立 PIDF 参数。
  */
 @Config
 public final class ShooterDashboardConstants {

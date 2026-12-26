@@ -19,10 +19,13 @@ import org.firstinspires.ftc.teamcode.commands.ShooterCommand;
 import org.firstinspires.ftc.teamcode.commands.ShooterTelemetryCommand;
 import org.firstinspires.ftc.teamcode.commands.TurretAimCommand;
 import org.firstinspires.ftc.teamcode.commands.VisionUpdateCommand;
+import org.firstinspires.ftc.teamcode.logging.LogRow;
+import org.firstinspires.ftc.teamcode.logging.RunLog;
 import org.firstinspires.ftc.teamcode.subsystems.drive.Drive;
 import org.firstinspires.ftc.teamcode.subsystems.drive.DriveConstants;
 import org.firstinspires.ftc.teamcode.subsystems.flowerscoop.FlowerScoop;
 import org.firstinspires.ftc.teamcode.subsystems.gate.Gate;
+import org.firstinspires.ftc.teamcode.subsystems.gate.GateConstants;
 import org.firstinspires.ftc.teamcode.subsystems.hivelights.HiveLights;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants;
@@ -30,6 +33,7 @@ import org.firstinspires.ftc.teamcode.subsystems.pinpoint.AutoEndPose;
 import org.firstinspires.ftc.teamcode.subsystems.pinpoint.Pinpoint;
 import org.firstinspires.ftc.teamcode.subsystems.pinpoint.PinpointConstants;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.shooter.ShooterComparison;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Vision;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
@@ -42,6 +46,7 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
     private final boolean tuneShooter;
     private Drive drive;
     private Shooter shooter;
+    private ShooterComparison shooterComparison;
     private ShooterTelemetryCommand shooterTelemetry;
     private Intake intake;
     private Gate gate;
@@ -49,6 +54,9 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
     private HiveLights hiveLights;
     private Vision vision;
     private FeedCommand feedCommand;
+    private RunLog runLog;
+    private static final double[] GATE_TEST_SECONDS = {GateConstants.PRE_OPEN_SECONDS, 0.40, 0.10};
+    private int gateTestIndex;
     private VisionUpdateCommand visionUpdateCommand;
     private TurretAimCommand turretAimCommand;
     private double shotLockStartedAt = Double.NaN;
@@ -106,7 +114,10 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
             }
         }, hiveLights));
         Turret turret = new Turret(hardwareMap);
-        feedCommand = new FeedCommand(intake, gate, gamepad1, this::getRuntime, this::isShotLocked);
+        feedCommand = new FeedCommand(intake, gate, gamepad1, this::getRuntime,
+                () -> isShotLocked() || shooter.hasFeedbackFault());
+        bindGateTiming();
+        shooter.useFourBallControl(feedCommand::isFeedingShot);
         intake.setDefaultCommand(feedCommand);
         vision = new Vision(hardwareMap, alliance);
         visionUpdateCommand = new VisionUpdateCommand(vision, pinpoint, turret,
@@ -136,6 +147,9 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         // The co-driver can force the same Limelight alignment (gamepad 2 circle / B is otherwise unused).
         onPress(() -> gamepad2.b, visionUpdateCommand::forceVisionAlignment);
         onPress(() -> gamepad2.y, this::toggleShotLock);
+        onPress(() -> gamepad2.left_stick_button, () -> {
+            if (canSwitchShooter()) shooter.toggleFourBall();
+        });
         onPress(() -> gamepad1.y, turretAimCommand::toggleAim);
         onPress(() -> gamepad1.a, shooter::toggleFlywheel);
         onPress(() -> gamepad1.x, drive::resetYaw);
@@ -151,8 +165,11 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
                 : "←/→ 调 RPM、圆圈/B 强制 Limelight 校准（手柄 1、2 都可以）  LT 吸球  RT 射球  LB 反转");
         telemetry.addLine("手柄 1 ↑/↓ 抬升  三角/Y 切换自瞄（默认开）  叉/A 开关飞轮  方块/X 重置驾驶朝向");
         telemetry.addLine("手柄 2 三角/Y 切换射球锁（默认可射球），锁定时双灯橙色双闪");
+        telemetry.addLine("松开主操 RT，按副操左摇杆 L3 切换四球补偿 / 原 PIDF");
         telemetry.addLine("按下右摇杆 抬起/放下 Flower 铲（默认抬起）");
+        addGateTelemetry();
         if (tuneShooter) {
+            shooterComparison = new ShooterComparison();
             bindShooterTuning();
             addShooterTuningTelemetry();
         } else {
@@ -164,10 +181,12 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
     @Override
     public void runOpMode() throws InterruptedException {
         reset();
+        runLog = null;
         try {
             initialize();
             while (opModeInInit()) {
                 vision.preparePipeline();
+                addGateTelemetry();
                 if (tuneShooter) {
                     addShooterTuningTelemetry();
                 } else {
@@ -195,28 +214,23 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
             schedule(drive.getDefaultCommand(), feedCommand, visionUpdateCommand,
                     turretAimCommand, shooter.getDefaultCommand(),
                     hiveLights.getDefaultCommand(), shooterTelemetry);
+            runLog = RunLog.start(hardwareMap, shooter, alliance.name() + (tuneShooter ? "_TUNING" : ""),
+                    this::captureLog);
             while (opModeIsActive()) {
                 run();
             }
         } finally {
-            reset();
-            if (drive != null) {
-                drive.stop();
-            }
-            if (shooter != null) {
-                shooter.stop();
-            }
-            if (intake != null) {
-                intake.stop();
-            }
-            if (vision != null) {
-                vision.stop();
-            }
-            if (hiveLights != null) {
-                hiveLights.turnOff();
-            }
-            if (deadZoneRumbling) {
-                gamepad1.stopRumble();
+            try {
+                reset();
+                if (drive != null) drive.stop();
+                if (shooter != null) shooter.stop();
+                if (intake != null) intake.stop();
+                if (gate != null && gate.isOpen()) gate.setOpen(false);
+                if (vision != null) vision.stop();
+                if (hiveLights != null) hiveLights.turnOff();
+                if (deadZoneRumbling) gamepad1.stopRumble();
+            } finally {
+                if (runLog != null) runLog.stop();
             }
         }
     }
@@ -226,11 +240,15 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         updateLoopTime();
         super.run();
         updateDeadZoneRumble();
-        telemetry.addData("射球", isShotLocked() ? "已锁定" : "已启用");
+        if (runLog != null) runLog.record();
+        telemetry.addData("射球", shooter.hasFeedbackFault() ? "测速故障锁定" : isShotLocked() ? "已锁定" : "已启用");
+        telemetry.addData("CSV 日志", runLog == null ? "启动失败" : runLog.status());
         telemetry.addData("循环时间", "平均 %.1f ms，最近 2 s 最长 %.1f ms", loopMsAverage,
                 Double.isNaN(loopMsShownMax) ? loopMsWindowMax : loopMsShownMax);
+        addGateTelemetry();
 
         if (tuneShooter) {
+            shooterComparison.update(feedCommand.isFeedingShot(), shooter);
             addShooterTuningTelemetry();
             telemetry.update();
             return;
@@ -238,14 +256,37 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
 
         drive.addTelemetry(telemetry);
         visionUpdateCommand.addTelemetry(telemetry);
+        telemetry.addData("飞轮控制 (副操 L3)", shooter.isFourBallEnabled() ? "四球 PIDF" : "原 PIDF");
         shooter.addTelemetry(telemetry);
         telemetry.addData("Intake 抬升", "%.2f", intake.getLiftPosition());
         turretAimCommand.addTelemetry(telemetry);
-        telemetry.addData("球挡", "%s (%.2f)", gate.isOpen() ? "开" : "关", gate.getPosition());
         telemetry.addData("Flower 铲", "%s (%.2f)",
                 flowerScoop.isRaised() ? "抬起" : "放下", flowerScoop.getPosition());
-        telemetry.addData("Intake / 通道 实际功率", "%.2f / %.2f", intake.getIntakePower(), intake.getFeedPower());
         telemetry.update();
+    }
+
+    // 只取缓存和指令，不为日志再读一次 IMU、OD、相机或 Shooter 编码器。
+    private void captureLog(LogRow row) {
+        shooter.addLogData(row);
+        row.put("shot_locked", isShotLocked());
+        row.put("gate_open", gate.isOpen());
+        row.put("gate_cmd", gate.getPosition());
+        row.put("gate_delay_set_ms", GATE_TEST_SECONDS[gateTestIndex] * 1000);
+        row.put("gate_delay_last_ms", feedCommand.getLastGateDelaySeconds() * 1000);
+        row.put("feeding", feedCommand.isFeedingShot() && intake.getFeedPower() > 0);
+        row.put("feed_elapsed_ms", intake.getFeedPower() > 0 ? feedCommand.getFeedElapsedMs() : Double.NaN);
+        row.put("intake_power", intake.getIntakePower());
+        row.put("transit_power", intake.getFeedPower());
+        row.put("intake_lift_cmd", intake.getLiftPosition());
+        row.put("scoop_raised", flowerScoop.isRaised());
+        row.put("scoop_cmd", flowerScoop.getPosition());
+        row.put("lights_cmd", hiveLights.getPosition());
+        row.put("pose_source", startPoseSource);
+        visionUpdateCommand.addLogData(row);
+        turretAimCommand.addLogData(row);
+        drive.addLogData(row);
+        RunLog.gamepad(row, "g1_", gamepad1);
+        RunLog.gamepad(row, "g2_", gamepad2);
     }
 
     private void addStartPoseTelemetry() {
@@ -263,29 +304,64 @@ public abstract class KillerKingTeleOp extends CommandOpMode {
         shotLockStartedAt = isShotLocked() ? Double.NaN : getRuntime();
     }
 
+    private boolean canSwitchShooter() {
+        return gamepad1.right_trigger <= IntakeConstants.TRIGGER_DEADZONE
+                && !feedCommand.isFeedingShot() && !shooter.isManualPower();
+    }
+
+    private void bindGateTiming() {
+        gateTestIndex = 0;
+        feedCommand.enableGateTimingTest(() -> GATE_TEST_SECONDS[gateTestIndex]);
+        onPress(() -> gamepad1.right_bumper, () -> {
+            if (gamepad1.right_trigger <= IntakeConstants.TRIGGER_DEADZONE) {
+                gateTestIndex = (gateTestIndex + 1) % GATE_TEST_SECONDS.length;
+            }
+        });
+    }
+
     private void bindShooterTuning() {
+        // 按下时检查 RT。一直按着 R3 松开 RT 不会触发切换。
+        onPress(() -> gamepad2.right_stick_button, () -> {
+            if (canSwitchShooter()) shooter.toggleSysId();
+        });
         onPress(() -> gamepad2.dpad_left, () -> shooter.selectGain(-1));
         onPress(() -> gamepad2.dpad_right, () -> shooter.selectGain(1));
         onPress(() -> gamepad2.dpad_up, () -> shooter.adjustSelectedGain(1));
         onPress(() -> gamepad2.dpad_down, () -> shooter.adjustSelectedGain(-1));
-        onPress(() -> gamepad2.a, shooter::toggleManualPower);
+        onPress(() -> gamepad2.a, () -> {
+            if (gamepad1.right_trigger <= IntakeConstants.TRIGGER_DEADZONE && !feedCommand.isFeedingShot()) {
+                shooter.toggleManualPower();
+            }
+        });
         onPress(() -> gamepad2.x, shooter::toggleDistanceRpm);
         onPress(() -> gamepad2.left_bumper, () -> shooter.adjustManualPower(-1));
         onPress(() -> gamepad2.right_bumper, () -> shooter.adjustManualPower(1));
     }
 
+    private void addGateTelemetry() {
+        telemetry.addData("球挡提前量 (主操 RB)", "%.0f ms", GATE_TEST_SECONDS[gateTestIndex] * 1000);
+        double delay = feedCommand.getLastGateDelaySeconds();
+        if (Double.isFinite(delay)) {
+            telemetry.addData("上次开挡到送料指令", "%.0f ms", delay * 1000);
+        }
+        telemetry.addData("球挡指令", "%s (%.2f)", gate.isOpen() ? "开" : "关", gate.getPosition());
+        telemetry.addData("Intake / 通道 实际功率", "%.2f / %.2f", intake.getIntakePower(), intake.getFeedPower());
+    }
+
     private void addShooterTuningTelemetry() {
-        shooter.addTelemetry(telemetry);
         shooter.addTuningTelemetry(telemetry);
+        shooterComparison.addTelemetry(telemetry);
+        shooter.addTelemetry(telemetry);
         double hiveDistanceCm = turretAimCommand.getTargetDistanceCm();
         if (Double.isFinite(hiveDistanceCm)) {
             telemetry.addData("到目标 Hive", "%.1f cm", hiveDistanceCm);
         } else {
             telemetry.addData("到目标 Hive", "等待位姿");
         }
-        telemetry.addData("Intake / 通道 实际功率", "%.2f / %.2f", intake.getIntakePower(), intake.getFeedPower());
-        telemetry.addData("球挡", gate.isOpen() ? "开" : "关");
-        telemetry.addLine("手柄 2  ←/→ 选增益  ↑/↓ 调增益  A 切模式  LB/RB 调手动功率");
+        telemetry.addLine("松 RT，副操 L3 切四球 / 原 PIDF，R3 切 SysId 2 / 原 PIDF");
+        if (!shooter.isSysIdEnabled()) {
+            telemetry.addLine("副操 A 切手动功率，LB/RB 调功率，原 PIDF 下方向键调增益");
+        }
         telemetry.addLine("手柄 2 X 切换固定 RPM / 射击表");
     }
 

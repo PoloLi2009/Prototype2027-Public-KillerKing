@@ -40,10 +40,16 @@ public final class AutoEndPose {
     }
 
     /** Pedro uses a 70.75 in field center; TeleOp's Pinpoint frame uses 72 in. */
+    private static final double FRAME_OFFSET_INCHES = 72.0 - 70.75;
+
     public static Pose2D fromPedro(Pose pose) {
-        double offsetInches = 72.0 - 70.75;
-        return new Pose2D(DistanceUnit.INCH, pose.x() + offsetInches, pose.y() + offsetInches,
+        return new Pose2D(DistanceUnit.INCH, pose.x() + FRAME_OFFSET_INCHES, pose.y() + FRAME_OFFSET_INCHES,
                 AngleUnit.RADIANS, pose.heading());
+    }
+
+    public static Pose toPedro(Pose2D field) {
+        return new Pose(field.getX(DistanceUnit.INCH) - FRAME_OFFSET_INCHES,
+                field.getY(DistanceUnit.INCH) - FRAME_OFFSET_INCHES, field.getHeading(AngleUnit.RADIANS));
     }
 
     public static final class Result {

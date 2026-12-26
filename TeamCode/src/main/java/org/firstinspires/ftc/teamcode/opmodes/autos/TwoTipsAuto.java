@@ -35,6 +35,7 @@ import org.firstinspires.ftc.teamcode.subsystems.pinpoint.AutoEndPose;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
+import org.firstinspires.ftc.teamcode.subsystems.vision.AutoVisionCorrection;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Vision;
 
 import java.util.ArrayList;
@@ -139,6 +140,7 @@ public abstract class TwoTipsAuto extends CommandOpMode {
     private Shooter shooter;
     private Turret turret;
     private Vision vision;
+    private AutoVisionCorrection correction;
     private ShooterCommand shooterCommand;
     private TurretAimCommand turretAim;
     private Command routine;
@@ -167,6 +169,7 @@ public abstract class TwoTipsAuto extends CommandOpMode {
         shooter.toggleDistanceRpm();
         turret = new Turret(hardwareMap);
         vision = new Vision(hardwareMap, alliance);
+        correction = new AutoVisionCorrection();
         turretAim = new TurretAimCommand(this::turretPose, alliance,
                 vision::getLastRaisedCell, turret);
         shooterCommand = new ShooterCommand(shooter, this::getRuntime,
@@ -191,6 +194,8 @@ public abstract class TwoTipsAuto extends CommandOpMode {
             initialize();
             while (opModeInInit()) {
                 vision.preparePipeline();
+                correction.update(follower, pinpoint, vision, turret, true, false);
+                correction.show(telemetry);
                 telemetry.addData("Limelight", vision.getStatus());
                 telemetry.addData(autoName, "Ready. Place the robot at (%.1f, %.1f) in, %.0f deg.",
                         route.start.x(), route.start.y(), Math.toDegrees(route.start.heading()));
@@ -201,7 +206,7 @@ public abstract class TwoTipsAuto extends CommandOpMode {
             if (isStopRequested()) return;
             vision.finishPipelineSetup();
 
-            follower.setPose(route.start);
+            if (correction.count() == 0) follower.setPose(route.start);
             clock.reset();
             // Set, not toggled: TurretAimCommand's default changed to on, and a toggle then turned it off.
             turretAim.setAimEnabled(true);
@@ -250,6 +255,7 @@ public abstract class TwoTipsAuto extends CommandOpMode {
     @Override
     public void run() {
         follower.update();
+        correction.update(follower, pinpoint, vision, turret, false, gate.isOpen());
         Pose pose = follower.pose();
         poseHandoff.observe(pose, pinpoint.getDeviceStatus());
         if (!poseValid(pose)) {
@@ -680,7 +686,7 @@ public abstract class TwoTipsAuto extends CommandOpMode {
                 boolean preFed = clock.milliseconds() - preFeedStartMs >= PRE_FEED_MS;
                 shotStatus = String.format("waiting: flywheel %s, turret %s, pre-feed %s",
                         rpmStable ? "ok" : "spinning", turretSettled ? "ok" : "moving", preFed ? "ok" : "running");
-                if (preFed && ((rpmStable && turretSettled) || now >= readyTimeoutMs)) {
+                if (!correction.settling() && preFed && ((rpmStable && turretSettled) || now >= readyTimeoutMs)) {
                     if (!(rpmStable && turretSettled)) {
                         RobotLog.ww(autoName, "%s: fired on timeout (%s)", name, shotStatus);
                     }
@@ -754,6 +760,8 @@ public abstract class TwoTipsAuto extends CommandOpMode {
     private void showTelemetry() {
         Pose pose = follower.pose();
         telemetry.addData("Step", step);
+        correction.show(telemetry);
+        telemetry.addData("Limelight", vision.getStatus());
         telemetry.addData("Time", "%.1f s", clock.seconds());
         if (lastTimeout != null) telemetry.addData("Last path timeout", lastTimeout);
         telemetry.addData("Pose (in, deg)", "%.1f, %.1f, %.1f", pose.x(), pose.y(), Math.toDegrees(pose.heading()));

@@ -9,13 +9,16 @@ import com.acmerobotics.dashboard.config.variable.CustomVariable;
 import com.acmerobotics.dashboard.message.Message;
 import com.acmerobotics.dashboard.message.redux.SaveConfig;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.commands.FeedCommand;
 import org.firstinspires.ftc.teamcode.commands.ShooterCommand;
 import org.firstinspires.ftc.teamcode.commands.ShooterTelemetryCommand;
 import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
 import org.firstinspires.ftc.teamcode.commands.ShooterDashboardCommand;
 import org.firstinspires.ftc.teamcode.commands.ShooterLiveTuningCommand;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants;
 import org.firstinspires.ftc.teamcode.subsystems.gate.Gate;
+import org.firstinspires.ftc.teamcode.subsystems.gate.GateConstants;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.*;
 
 public final class ShooterTuningCheck {
@@ -201,7 +204,47 @@ public final class ShooterTuningCheck {
  static class ManualPid extends ShooterPID {
   @Override public double getRuntime(){return ShooterTuningCheck.time;}
  }
+ static void gateTimingCheck(){
+  Rig r=new Rig();
+  boolean[] locked={false};
+  double[] selected={0};
+  FeedCommand feed=new FeedCommand(r.intake,r.gate,r.gp,()->time,()->locked[0]);
+  feed.enableGateTimingTest(()->selected[0]);
+  feed.initialize();
+  for(double delay:new double[]{GateConstants.PRE_OPEN_SECONDS,.4,.1}){
+   selected[0]=delay;
+   r.gp.left_trigger=1;feed.execute();
+   ok(!r.gate.isOpen() && r.intake.getFeedPower()>0,"loading with gate closed");
+   r.gp.right_trigger=1;feed.execute();
+   ok(r.gate.isOpen() && !feed.isFeedingShot(),"RT opens before feeding");
+   close(r.intake.getFeedPower(),0,"LT to RT stops transit");
+   close(r.intake.getIntakePower(),0,"LT to RT stops intake");
+   r.gp.left_trigger=0;selected[0]=.01;
+   time+=delay-.001;feed.execute();
+   ok(!feed.isFeedingShot() && r.intake.getFeedPower()==0,"delay latched until next RT");
+   time+=.002;feed.execute();
+   ok(feed.isFeedingShot(),"full delay then feed");
+   close(r.intake.getFeedPower(),IntakeConstants.FIRE_FEED_MOTOR_POWER,"same transit power");
+   time+=.5;feed.execute();
+   close(feed.getLastGateDelaySeconds(),delay+.001,"hold RT does not restart timer");
+   r.gp.right_trigger=0;feed.execute();
+   ok(!r.gate.isOpen() && !feed.isFeedingShot() && r.intake.getFeedPower()==0,"reset between trials");
+  }
+  selected[0]=.4;r.gp.right_trigger=1;feed.execute();
+  time+=.1;r.gp.right_trigger=0;feed.execute();
+  time+=.5;feed.execute();
+  ok(!r.gate.isOpen() && r.intake.getFeedPower()==0 && Double.isNaN(feed.getLastGateDelaySeconds()),"early release cancels feed");
+  r.gp.right_trigger=1;feed.execute();locked[0]=true;feed.execute();
+  locked[0]=false;time+=.6;feed.execute();
+  ok(!r.gate.isOpen() && r.intake.getFeedPower()==0,"unlock requires fresh RT");
+  r.gp.right_trigger=0;feed.execute();r.gp.right_trigger=1;feed.execute();feed.end(true);
+  ok(!r.gate.isOpen() && r.intake.getFeedPower()==0,"interruption closes test gate");
+ }
  static void manualPidCheck(){
+  close(IntakeConstants.FIRE_FEED_MOTOR_POWER,.80,"RT: slower transit");
+  close(IntakeConstants.FIRE_INTAKE_MOTOR_POWER,.90,"RT: intake unchanged");
+  close(IntakeConstants.AUTO_FIRE_FEED_MOTOR_POWER,.65,"auto transit unchanged");
+  close(IntakeConstants.FEED_MOTOR_POWER,.80,"LT: pickup transit unchanged");
   double[] saved={ShooterDashboardConstants.P,ShooterDashboardConstants.I,ShooterDashboardConstants.D,ShooterDashboardConstants.F,ShooterDashboardConstants.TARGET_RPM};
   ManualPid op=new ManualPid();
   Motor encoder=new Motor(),follower=new Motor(),intake=new Motor(),feed=new Motor();
@@ -220,15 +263,15 @@ public final class ShooterTuningCheck {
    op.init();op.start();op.loop();
    close(encoder.maxAbsPower,0,"manual PID never pulses flywheel without RT");
    op.gamepad1.right_trigger=1;time=.02;op.loop();close(feed.power,0,"manual PID preserves gate pre-open delay");
-   time=.121;op.loop();close(intake.power,1,"manual PID firing intake");close(feed.power,1,"manual PID firing feed");
+   time+=GateConstants.PRE_OPEN_SECONDS+.001;op.loop();close(intake.power,IntakeConstants.FIRE_INTAKE_MOTOR_POWER,"manual PID firing intake");close(feed.power,IntakeConstants.FIRE_FEED_MOTOR_POWER,"manual PID firing feed");
    ok(encoder.power<0&&follower.power>0,"manual PID uses KillerKing flywheel directions");
-   encoder.maxAbsPower=0;op.gamepad1.b=true;time=.14;op.loop();close(encoder.maxAbsPower,0,"B stops without a transient flywheel pulse");close(feed.power,0,"B stops feed");
-   op.gamepad1.b=false;time=.16;op.loop();close(follower.power,0,"B remains latched with RT held");
-   op.gamepad1.right_trigger=0;time=.18;op.loop();op.gamepad1.right_trigger=1;time=.2;op.loop();time=.31;op.loop();close(feed.power,1,"RT release permits a fresh shooting request");
-   encoder.maxAbsPower=0;op.gamepad1.right_trigger=0;time=.32;op.loop();close(encoder.maxAbsPower,0,"RT release never pulses the flywheel");close(feed.power,0,"RT release stops feeding");
-   op.gamepad1.dpad_up=true;time=.34;op.loop();close(ShooterDashboardConstants.TARGET_RPM,3400,"up adds 25 RPM");time=.36;op.loop();close(ShooterDashboardConstants.TARGET_RPM,3400,"holding up does not repeat RPM steps");
-   op.gamepad1.dpad_up=false;op.gamepad1.dpad_down=true;time=.38;op.loop();close(ShooterDashboardConstants.TARGET_RPM,3375,"down subtracts 25 RPM");
-   op.gamepad1.right_trigger=1;ShooterDashboardConstants.F=Double.NaN;encoder.maxAbsPower=0;time=.4;op.loop();close(encoder.maxAbsPower,0,"invalid PIDF never pulses flywheel");close(feed.power,0,"invalid PIDF blocks feeding");
+   encoder.maxAbsPower=0;op.gamepad1.b=true;time+=.02;op.loop();close(encoder.maxAbsPower,0,"B stops without a transient flywheel pulse");close(feed.power,0,"B stops feed");
+   op.gamepad1.b=false;time+=.02;op.loop();close(follower.power,0,"B remains latched with RT held");
+   op.gamepad1.right_trigger=0;time+=.02;op.loop();op.gamepad1.right_trigger=1;time+=.02;op.loop();time+=GateConstants.PRE_OPEN_SECONDS+.01;op.loop();close(feed.power,IntakeConstants.FIRE_FEED_MOTOR_POWER,"RT release permits a fresh shooting request");
+   encoder.maxAbsPower=0;op.gamepad1.right_trigger=0;time+=.02;op.loop();close(encoder.maxAbsPower,0,"RT release never pulses the flywheel");close(feed.power,0,"RT release stops feeding");
+   op.gamepad1.dpad_up=true;time+=.02;op.loop();close(ShooterDashboardConstants.TARGET_RPM,3400,"up adds 25 RPM");time+=.02;op.loop();close(ShooterDashboardConstants.TARGET_RPM,3400,"holding up does not repeat RPM steps");
+   op.gamepad1.dpad_up=false;op.gamepad1.dpad_down=true;time+=.02;op.loop();close(ShooterDashboardConstants.TARGET_RPM,3375,"down subtracts 25 RPM");
+   op.gamepad1.right_trigger=1;ShooterDashboardConstants.F=Double.NaN;encoder.maxAbsPower=0;time+=.02;op.loop();close(encoder.maxAbsPower,0,"invalid PIDF never pulses flywheel");close(feed.power,0,"invalid PIDF blocks feeding");
   } finally {
    op.stop();ShooterDashboardConstants.P=saved[0];ShooterDashboardConstants.I=saved[1];ShooterDashboardConstants.D=saved[2];ShooterDashboardConstants.F=saved[3];ShooterDashboardConstants.TARGET_RPM=saved[4];time=0;
   }
@@ -236,6 +279,7 @@ public final class ShooterTuningCheck {
  }
  public static void main(String[]args)throws Exception{
   if(args.length==1 && args[0].equals("table")){distanceTableCheck();System.out.println("Distance table OK");return;}
+  gateTimingCheck();
   manualPidCheck();
   Motor encoder=new Motor(),follower=new Motor();Shooter shooter=new Shooter(new HardwareMap(Map.of("00",encoder.proxy(),"01",follower.proxy())));
   ok(encoder.mode==DcMotor.RunMode.RUN_WITHOUT_ENCODER,"uses software encoder-feedback PIDF");
@@ -292,7 +336,7 @@ public final class ShooterTuningCheck {
   r.gp.left_trigger=1;r.tick(2000);close(r.intake.getIntakePower(),1,"LT loads real intake");close(r.intake.getFeedPower(),.8,"LT loads channel");ok(!r.gate.isOpen(),"loading keeps gate closed");
   r.gp.left_bumper=true;r.tick(2000);close(r.intake.getIntakePower(),-1,"LB wins simultaneous LT to eject");close(r.intake.getFeedPower(),-.8,"ejection reverses channel");r.gp.left_trigger=0;r.gp.left_bumper=false;r.tick(2000);close(r.intake.getFeedPower(),0,"release stops loading");
   r.pressA();ok(r.command.getState()==ShooterLiveTuningCommand.State.SETTLING&&!r.gate.isOpen(),"A waits for measured stable RPM");r.until(ShooterLiveTuningCommand.State.PREOPEN);ok(r.gate.isOpen(),"gate opens after ready hold");close(r.intake.getFeedPower(),0,"no feed before gate has opened");
-  for(int i=0;i<4;i++)r.tick(2000);close(r.intake.getFeedPower(),0,"mechanical 100ms gate delay retained");r.until(ShooterLiveTuningCommand.State.FIRING);close(r.intake.getIntakePower(),1.0,"real firing intake power");close(r.intake.getFeedPower(),1.0,"real firing channel power");
+  for(int i=0;i<4;i++)r.tick(2000);close(r.intake.getFeedPower(),0,"mechanical gate delay retained");r.until(ShooterLiveTuningCommand.State.FIRING);close(r.intake.getIntakePower(),IntakeConstants.FIRE_INTAKE_MOTOR_POWER,"real firing intake power");close(r.intake.getFeedPower(),IntakeConstants.FIRE_FEED_MOTOR_POWER,"real firing channel power");
   r.gp.left_bumper=true;r.tick(1800);ok(r.command.getState()==ShooterLiveTuningCommand.State.LOADING&&!r.gate.isOpen(),"LB cancels active round and closes gate");close(r.intake.getFeedPower(),-.8,"LB ejects immediately after cancellation");ok(r.command.getSession().current().count()==0,"cancelled round cannot count");r.gp.left_bumper=false;r.tick(2000);
   r.volley(0);ok(r.command.getLastResult()!=null&&!r.command.getLastResult().valid,"empty real firing rejected");ok(r.command.getSession().current().index==0&&r.command.getSession().current().count()==0,"empty round retries current candidate");
   for(int i=0;i<10;i++){int index=r.command.getSession().current().index;r.volley(index==2?100:180);ok(r.command.getLastResult().valid,"loaded real volley accepted "+i);}

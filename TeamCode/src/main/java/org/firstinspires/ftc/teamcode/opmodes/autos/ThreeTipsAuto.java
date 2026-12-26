@@ -27,6 +27,7 @@ import org.firstinspires.ftc.teamcode.subsystems.pinpoint.PinpointConstants;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
+import org.firstinspires.ftc.teamcode.subsystems.vision.AutoVisionCorrection;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Vision;
 
 /** Five volleys with partner pickup, then drive directly to park. */
@@ -77,6 +78,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
     private Shooter shooter;
     private Turret turret;
     private Vision vision;
+    private AutoVisionCorrection correction;
     private TurretAimCommand turretAim;
     private ShooterCommand shooterCommand;
     private String lastTimeout;
@@ -98,6 +100,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
         shooter.toggleDistanceRpm();
         turret = new Turret(hardwareMap);
         vision = new Vision(hardwareMap, alliance);
+        correction = new AutoVisionCorrection();
         turretAim = new TurretAimCommand(() -> fieldPose(follower.pose()), alliance,
                 vision::getLastRaisedCell, turret);
         shooterCommand = new ShooterCommand(shooter, this::getRuntime,
@@ -122,6 +125,8 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
             Pose start = route.start;
             while (opModeInInit()) {
                 vision.preparePipeline();
+                correction.update(follower, pinpoint, vision, turret, true, false);
+                correction.show(telemetry);
                 telemetry.addData(name, "%s | Start (%.2f, %.2f) in, %.0f deg",
                         alliance, start.x(), start.y(), Math.IEEEremainder(Math.toDegrees(start.heading()), 360));
                 telemetry.addData("Limelight", vision.getStatus());
@@ -130,13 +135,17 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
             }
             if (isStopRequested()) return;
             vision.finishPipelineSetup();
+            if (correction.count() == 0) follower.setPose(route.start);
             clock.reset();
             routine = autoRoutine();
             schedule(turretAim, shooterCommand, routine);
             while (opModeIsActive() && routine.isScheduled()) {
                 follower.update();
+                correction.update(follower, pinpoint, vision, turret, false, gate.isOpen());
                 poseHandoff.observe(follower.pose(), pinpoint.getDeviceStatus());
                 run();
+                correction.show(telemetry);
+                telemetry.addData("Limelight", vision.getStatus());
                 telemetry.addData(name, "%s | %.2f s", step, clock.seconds());
                 telemetry.addData("剩余时间", "%.2f s", Math.max(0, DEADLINE_SECONDS - clock.seconds()));
                 if (shotStatus != null) telemetry.addData("射击", shotStatus);
@@ -228,7 +237,8 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
             switch (next) {
                 case PRELOAD:
                     travelHeight();
-                    goal = route.start;
+                    // Preload fires in place, including when INIT corrected the start pose.
+                    goal = validPose(p) ? p : route.start;
                     prefeed();
                     break;
                 case GARDEN:
@@ -432,7 +442,7 @@ public abstract class ThreeTipsAuto extends CommandOpMode {
                         return;
                     }
                 }
-                if (wait < PRE_SHOT_SECONDS) {
+                if (wait < PRE_SHOT_SECONDS || correction.settling()) {
                     shotStatus = String.format("射前等待 %.2f / %.2f s", wait, PRE_SHOT_SECONDS);
                     return;
                 }

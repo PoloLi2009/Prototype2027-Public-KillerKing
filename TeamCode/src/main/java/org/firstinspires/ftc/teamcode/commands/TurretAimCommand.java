@@ -6,6 +6,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
+import org.firstinspires.ftc.teamcode.logging.LogRow;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Alliance;
@@ -113,6 +114,18 @@ public final class TurretAimCommand extends CommandBase {
     public boolean isTurretOnTarget() {
         return enabled && hasPose && targetReachable
                 && turret.isAtTarget(System.nanoTime() / 1e9, TurretConstants.ON_TARGET_TOLERANCE_DEGREES);
+    }
+
+    public void addLogData(LogRow row) {
+        row.put("aim_enabled", enabled);
+        row.put("aim_dead_zone", isInDeadZone());
+        row.put("hive_cell", targetCell == null ? "" : targetCell.name());
+        row.put("hive_x_in", targetCell == null ? Double.NaN : targetCell.getTargetXInches());
+        row.put("hive_y_in", targetCell == null ? Double.NaN : targetCell.getTargetYInches());
+        row.put("hive_distance_cm", targetDistanceCm);
+        row.put("aim_relative_deg", enabled && hasPose ? relativeTargetDegrees : Double.NaN);
+        row.put("turret_cmd_deg", turret.getOffsetDegrees());
+        row.put("turret_servo_cmd", turret.getPosition());
     }
 
     public void addTelemetry(Telemetry telemetry) {
